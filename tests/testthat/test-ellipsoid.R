@@ -212,7 +212,11 @@ test_that("a region orientation is placed from the region's geodetic centre", {
   expect_identical(g@orientation,
                    region_orientation(10, sphere_lat(46.5, wgs84_icosa)))
   o <- hex_grid(resolution = 4, orientation = "ogc", ellipsoid = "WGS84")
-  expect_identical(unname(o@orientation), c(11.20, 58.282525588538995, 0))
+  expect_identical(o@orientation, OGC_ORIENTATION)
+  # a 17-digit literal parsed without extended precision (valgrind) can land
+  # one ulp away from the same literal parsed at install time
+  expect_equal(unname(o@orientation), c(11.20, 58.282525588538995, 0),
+               tolerance = 1e-14)
   expect_error(hex_grid(resolution = 3, orientation = "ogc", polyhedron = "octahedron",
                         aperture = 4), "places an icosahedron")
 })
