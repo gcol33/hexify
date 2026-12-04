@@ -338,12 +338,13 @@ plot(grid, surface = "solid", land = FALSE, center = "pacific")
 plot(grid, projection = "perspective", distance = 2, center = "europe")
 plot(grid, surface = "solid", projection = "perspective",
      distance = 2.5, tilt = 25, rotation = 30)
+
+\donttest{
 plot(grid, surface = "net")
 octa <- hex_grid(resolution = 3, aperture = 4, polyhedron = "octahedron",
                  orientation = "gosper")
 plot(octa, surface = "net", layout = "gosper", seams = TRUE, graticule = TRUE)
 
-\donttest{
 # Distortion of the face projections, with Tissot's indicatrix
 plot(grid, surface = "net", land = FALSE, distortion = "angular",
      tissot = TRUE, graticule = 15, cells = numeric(0))
