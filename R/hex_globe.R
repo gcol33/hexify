@@ -304,7 +304,8 @@ hex_globe_png <- function(widget, file, width = 800, height = 800, scale = 1,
 #'
 #' @export
 #' @examples
-#' if (requireNamespace("hexglobe", quietly = TRUE)) {
+#' if (requireNamespace("hexglobe", quietly = TRUE) &&
+#'     utils::packageVersion("hexglobe") >= "0.2.0") {
 #'   grid <- hex_grid(resolution = 2, aperture = 3)
 #'   globe <- hex_globe(grid, land = FALSE)
 #'   hex_globe_svg(globe, tempfile(fileext = ".svg"), width = 300, height = 300)

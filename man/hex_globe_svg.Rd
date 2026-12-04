@@ -34,7 +34,8 @@ below a few pixels, as in the widget. Values blended across cells
 \code{\link{hex_globe_png}} draws them.
 }
 \examples{
-if (requireNamespace("hexglobe", quietly = TRUE)) {
+if (requireNamespace("hexglobe", quietly = TRUE) &&
+    utils::packageVersion("hexglobe") >= "0.2.0") {
   grid <- hex_grid(resolution = 2, aperture = 3)
   globe <- hex_globe(grid, land = FALSE)
   hex_globe_svg(globe, tempfile(fileext = ".svg"), width = 300, height = 300)

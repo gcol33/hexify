@@ -1,4 +1,9 @@
-# hexify (development version)
+# hexify 0.9.2
+
+* A test of the OGC orientation compared a 17-digit latitude literal bit for
+  bit; read under valgrind, without extended precision, the literal lands one
+  unit in the last place away, and CRAN's valgrind check failed. The test now
+  compares the grid's orientation with the package constant.
 
 * `hex_globe_svg()` saves a globe as an SVG file in the view the widget opens
   with, drawn on the CPU by hexglobe (0.2.0 or later) with no graphics card or
