@@ -37,8 +37,8 @@ runs only in an interactive session, and no other function writes outside
 
 ## Test environments
 
-* local: Windows 11, R 4.6.0, R CMD check --as-cran
-* win-builder: R-devel, R-release
+* local: Windows 11, R 4.6.0, R CMD check --as-cran (Status: OK)
+* win-builder: R-devel (2026-11-17 r90926), R-release (4.6.2), Status: OK
 
 ## Downstream dependencies
 
