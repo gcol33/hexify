@@ -146,7 +146,8 @@ mixed_get_children_one <- function(cell_id, resolution, child_res, aperture,
   box <- 3L
   di <- rep(-box:box, times = 2 * box + 1)
   dj <- rep(-box:box, each = 2 * box + 1)
-  seed <- mixed_qij_cell(cq$quad, cq$i + di, cq$j + dj, child_res, aperture,
+  seed <- mixed_qij_cell(rep(cq$quad, length(di)), cq$i + di, cq$j + dj,
+                         child_res, aperture,
                          polyhedron)
   seed <- c(seed, central,
             mixed_point_to_cell(0, 90, child_res, aperture, polyhedron),
