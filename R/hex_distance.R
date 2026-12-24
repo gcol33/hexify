@@ -55,7 +55,8 @@ quad_ij_hops <- function(di, dj, generator) {
 #' @param grid A HexGridInfo or HexData object specifying the grid.
 #'
 #' @return An integer vector of grid distances. `NA` where the distance
-#'   cannot be computed (e.g., pentagon path issues in H3).
+#'   cannot be computed (e.g., pentagon path issues in H3) and where either
+#'   cell ID is `NA`. Empty when either argument is.
 #'
 #' @details
 #' **H3 backend:** Uses the vendored H3 `gridDistance` function.
@@ -97,7 +98,8 @@ hex_distance <- function(cell_a, cell_b, grid) {
     cell_b <- as_cell_id(cell_b)
   }
 
-  # Recycle to equal length
+  # Recycle to equal length; no cells on either side are no pairs
+  if (length(cell_a) == 0L || length(cell_b) == 0L) return(integer(0))
   n <- max(length(cell_a), length(cell_b))
   cell_a <- rep(cell_a, length.out = n)
   cell_b <- rep(cell_b, length.out = n)

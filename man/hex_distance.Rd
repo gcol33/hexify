@@ -15,7 +15,8 @@ For ISEA grids, numeric vectors.}
 }
 \value{
 An integer vector of grid distances. \code{NA} where the distance
-cannot be computed (e.g., pentagon path issues in H3).
+cannot be computed (e.g., pentagon path issues in H3) and where either
+cell ID is \code{NA}. Empty when either argument is.
 }
 \description{
 Computes the grid distance (minimum number of hops) between pairs
