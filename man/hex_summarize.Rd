@@ -9,15 +9,18 @@ hex_summarize(hex_data, ..., .fns = NULL, geometry = FALSE)
 \arguments{
 \item{hex_data}{A HexData object (from \code{\link[=hexify]{hexify()}}).}
 
-\item{...}{Named summary expressions (tidyeval). Each expression is
-evaluated per cell group with the group's columns available by name.
-Examples: \code{mean_temp = mean(temperature)},
+\item{...}{Summary expressions (tidyeval). Each expression is
+evaluated per cell group with the group's columns available by name, and
+must return one value. Examples: \code{mean_temp = mean(temperature)},
 \code{n_species = length(unique(species))},
-\code{max_elev = max(elevation, na.rm = TRUE)}. Provide either \code{...} or
-\code{.fns}, not both.}
+\code{max_elev = max(elevation, na.rm = TRUE)}. An expression given without a
+name is named by its code, as \code{dplyr::summarise()} names it:
+\code{mean(temperature)} gives a column \code{mean(temperature)}. Provide either
+\code{...} or \code{.fns}, not both.}
 
-\item{.fns}{Optional named list of functions for formula-style aggregation.
-Example: \code{.fns = list(mean_temp = ~mean(temperature))}. Provide either
+\item{.fns}{Optional named list of functions for formula-style aggregation,
+each taking a cell's rows as a data frame and returning one value.
+Example: \code{.fns = list(mean_temp = ~mean(.x$temperature))}. Provide either
 \code{...} or \code{.fns}, not both.}
 
 \item{geometry}{Logical. If \code{TRUE}, attach cell center points as an

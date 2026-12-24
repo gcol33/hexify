@@ -8,14 +8,17 @@
 #' with one row per unique cell, including cell center coordinates and area.
 #'
 #' @param hex_data A HexData object (from [hexify()]).
-#' @param ... Named summary expressions (tidyeval). Each expression is
-#'   evaluated per cell group with the group's columns available by name.
-#'   Examples: `mean_temp = mean(temperature)`,
+#' @param ... Summary expressions (tidyeval). Each expression is
+#'   evaluated per cell group with the group's columns available by name, and
+#'   must return one value. Examples: `mean_temp = mean(temperature)`,
 #'   `n_species = length(unique(species))`,
-#'   `max_elev = max(elevation, na.rm = TRUE)`. Provide either `...` or
-#'   `.fns`, not both.
-#' @param .fns Optional named list of functions for formula-style aggregation.
-#'   Example: `.fns = list(mean_temp = ~mean(temperature))`. Provide either
+#'   `max_elev = max(elevation, na.rm = TRUE)`. An expression given without a
+#'   name is named by its code, as `dplyr::summarise()` names it:
+#'   `mean(temperature)` gives a column `mean(temperature)`. Provide either
+#'   `...` or `.fns`, not both.
+#' @param .fns Optional named list of functions for formula-style aggregation,
+#'   each taking a cell's rows as a data frame and returning one value.
+#'   Example: `.fns = list(mean_temp = ~mean(.x$temperature))`. Provide either
 #'   `...` or `.fns`, not both.
 #' @param geometry Logical. If `TRUE`, attach cell center points as an
 #'   sf geometry column (requires sf). Default `FALSE`.
@@ -65,18 +68,34 @@ hex_summarize <- function(hex_data, ..., .fns = NULL, geometry = FALSE) {
   # Build the combined data.frame
   df <- as.data.frame(hex_data)
 
-  # Capture user expressions
-  dots <- rlang::enquos(...)
+  # Capture user expressions; one given without a name is named by its code,
+  # as dplyr::summarise() names it
+  dots <- rlang::enquos(..., .named = TRUE)
 
   if (length(dots) > 0 && !is.null(.fns)) {
     stop("Provide summary expressions via either '...' or '.fns', not both")
+  }
+  if (!is.null(.fns) &&
+      (!is.list(.fns) || is.null(names(.fns)) || any(!nzchar(names(.fns))))) {
+    stop(".fns must be a named list of functions or formulas")
+  }
+
+  # One function of a cell's rows per summary
+  summarisers <- if (length(dots) > 0) {
+    lapply(dots, function(q) {
+      function(grp) rlang::eval_tidy(q, data = grp)
+    })
+  } else {
+    lapply(.fns, function(f) {
+      if (inherits(f, "formula")) rlang::as_function(f) else f
+    })
   }
 
   # The cell columns of the result keep their names, so a summary cannot
   # take one of them
   info_cols <- c("cell_id", "cell_cen_lon", "cell_cen_lat", "cell_area_km2",
                  "n_points")
-  taken <- intersect(c(names(dots), names(.fns)), info_cols)
+  taken <- intersect(names(summarisers), info_cols)
   if (length(taken) > 0) {
     stop("hex_summarize() returns its own column(s) ",
          paste(sprintf("'%s'", taken), collapse = ", "),
@@ -88,53 +107,26 @@ hex_summarize <- function(hex_data, ..., .fns = NULL, geometry = FALSE) {
   cell_ids <- unique(df$cell_id)
   split_df <- split(df, factor(df$cell_id, levels = cell_ids))
 
-  if (length(dots) == 0 && is.null(.fns)) {
-    # No summary expressions: just count
-    result <- data.frame(
-      cell_id = cell_ids,
-      n_points = vapply(split_df, nrow, integer(1)),
-      stringsAsFactors = FALSE
-    )
-  } else if (length(dots) > 0) {
-    # Tidyeval path
-    summaries <- lapply(split_df, function(grp) {
-      env <- rlang::as_data_mask(grp)
-      vals <- lapply(dots, function(q) rlang::eval_tidy(q, data = env))
-      as.data.frame(vals, stringsAsFactors = FALSE)
+  result <- data.frame(
+    cell_id = cell_ids,
+    n_points = vapply(split_df, nrow, integer(1)),
+    stringsAsFactors = FALSE
+  )
+  if (length(summarisers) > 0 && length(split_df) > 0) {
+    summaries <- lapply(seq_along(split_df), function(k) {
+      vals <- lapply(summarisers, function(fn) fn(split_df[[k]]))
+      size <- vapply(vals, NROW, integer(1))
+      if (any(size != 1L)) {
+        bad <- which(size != 1L)[1]
+        stop(sprintf(paste0(
+          "summary '%s' must return one value per cell; it returned %d for ",
+          "cell %s"), names(vals)[bad], size[bad], as.character(cell_ids[k])),
+          call. = FALSE)
+      }
+      as.data.frame(vals, stringsAsFactors = FALSE, optional = TRUE)
     })
-
-    summary_df <- do.call(rbind, summaries)
-    result <- data.frame(
-      cell_id = cell_ids,
-      n_points = vapply(split_df, nrow, integer(1)),
-      summary_df,
-      stringsAsFactors = FALSE,
-      check.names = FALSE
-    )
-  } else {
-    # Formula-style (.fns)
-    if (!is.list(.fns) || is.null(names(.fns))) {
-      stop(".fns must be a named list of functions or formulas")
-    }
-
-    # Convert formulas to functions
-    fns <- lapply(.fns, function(f) {
-      if (inherits(f, "formula")) rlang::as_function(f) else f
-    })
-
-    summaries <- lapply(split_df, function(grp) {
-      vals <- lapply(fns, function(fn) fn(grp))
-      as.data.frame(vals, stringsAsFactors = FALSE)
-    })
-
-    summary_df <- do.call(rbind, summaries)
-    result <- data.frame(
-      cell_id = cell_ids,
-      n_points = vapply(split_df, nrow, integer(1)),
-      summary_df,
-      stringsAsFactors = FALSE,
-      check.names = FALSE
-    )
+    result <- data.frame(result, do.call(rbind, summaries),
+                         stringsAsFactors = FALSE, check.names = FALSE)
   }
 
   # Attach cell center coordinates (use first occurrence per cell)
