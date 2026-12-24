@@ -223,6 +223,27 @@ test_that("a HexData object without rows converts and summarizes", {
 test_that("hexify names the geometry it needs when sf data is not points", {
   g <- hex_grid(resolution = 4, aperture = 3)
   expect_error(hexify(cell_to_sf(5, g), grid = g), "POINT geometry")
+
+  two <- sf::st_sf(
+    v = 1,
+    geometry = sf::st_sfc(sf::st_multipoint(rbind(c(10, 50), c(11, 51))),
+                          crs = 4326)
+  )
+  expect_error(hexify(two, grid = g), "POINT geometry")
+})
+
+test_that("hexify reads a MULTIPOINT of one point as that point", {
+  g <- hex_grid(resolution = 4, aperture = 3)
+  xy <- rbind(c(10, 50), c(30, 40))
+  multi <- sf::st_sf(
+    v = 1:2,
+    geometry = sf::st_sfc(lapply(seq_len(nrow(xy)), function(k) {
+      sf::st_multipoint(xy[k, , drop = FALSE])
+    }), crs = 4326)
+  )
+
+  hd <- hexify(multi, grid = g)
+  expect_equal(as.data.frame(hd)$cell_id, lonlat_to_cell(xy[, 1], xy[, 2], g))
 })
 
 test_that("grid_rect names a box whose corners are out of order", {

@@ -152,7 +152,15 @@ hexify <- function(data,
     coords_sf <- geometry_in_crs(data, grid_crs(hex_grid_obj), "hexify",
                                  "the data", "grid")
 
-    if (!all(sf::st_geometry_type(coords_sf) == "POINT")) {
+    # A MULTIPOINT holding a single point is one point per row as well
+    geom <- sf::st_geometry(coords_sf)
+    geom_type <- sf::st_geometry_type(geom)
+    one_point <- geom_type == "POINT"
+    multi <- which(geom_type == "MULTIPOINT")
+    if (length(multi) > 0) {
+      one_point[multi] <- vapply(geom[multi], nrow, integer(1)) == 1L
+    }
+    if (!all(one_point)) {
       stop("hexify(): sf data must have POINT geometry, one point per row; ",
            "reduce other geometries to points first, e.g. with ",
            "sf::st_centroid() or sf::st_cast()", call. = FALSE)
