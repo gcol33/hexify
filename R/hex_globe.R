@@ -623,15 +623,16 @@ globe_in_chrome <- function(widget, width, height, scale, timeout, f,
 }
 
 #' Launch Chrome and load the page at `url`, giving Chrome `timeout` seconds
-#' to answer each step. A browser that fails on the way is closed.
+#' to answer each step. A browser that fails on the way is closed; the
+#' connection warnings that come with such a failure repeat its error.
 #' @return List of the `browser` and the page's `session`
 #' @noRd
 chrome_page <- function(args, url, width, height, scale, timeout) {
   old <- options(chromote.timeout = timeout, timeout = max(1, ceiling(timeout)))
   on.exit(options(old))
-  chrome <- chromote::Chrome$new(args = args)
+  chrome <- suppressWarnings(chromote::Chrome$new(args = args))
   tryCatch({
-    browser <- chromote::Chromote$new(browser = chrome)
+    browser <- suppressWarnings(chromote::Chromote$new(browser = chrome))
     browser$default_timeout <- timeout
     session <- browser$new_session(width = width, height = height)
     session$Emulation$setDeviceMetricsOverride(

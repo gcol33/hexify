@@ -581,7 +581,10 @@ fake_chrome <- function(silent, env = parent.frame()) {
       list(close = close)
     }),
     Chromote = list(new = function(browser) {
-      if (log$launched %in% silent) stop("timed out waiting for Chrome")
+      if (log$launched %in% silent) {
+        warning("Timeout was reached")
+        stop("timed out waiting for Chrome")
+      }
       as.environment(list(new_session = function(...) session, close = close))
     }),
     .package = "chromote", .env = env
@@ -596,7 +599,8 @@ test_that("a Chrome that does not answer is closed and another launched", {
   ran <- function(session, read) "ran"
 
   log <- fake_chrome(silent = 1:2)
-  expect_equal(hexify:::globe_in_chrome(globe, 64, 64, 1, 5, ran), "ran")
+  expect_no_warning(out <- hexify:::globe_in_chrome(globe, 64, 64, 1, 5, ran))
+  expect_equal(out, "ran")
   expect_equal(c(log$launched, log$closed), c(3, 3))
 
   log <- fake_chrome(silent = 1:3)
