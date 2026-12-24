@@ -664,6 +664,7 @@ st_as_sf.HexData <- function(x, ..., geometry = c("point", "polygon"),
   }
 
   geometry <- match.arg(geometry)
+  shape <- match.arg(shape)
   data <- x@data
   grid <- x@grid
 
@@ -674,6 +675,16 @@ st_as_sf.HexData <- function(x, ..., geometry = c("point", "polygon"),
     }
     # For polygon, we need to replace geometry
     data <- sf::st_drop_geometry(data)
+  }
+
+  # Without rows there is no coordinate and no cell to build a geometry from
+  if (nrow(data) == 0L) {
+    empty <- if (geometry == "point") sf::st_point() else sf::st_polygon()
+    ids <- data.frame(cell_id = x@cell_id)
+    return(sf::st_sf(
+      if (geometry == "point") cbind(data, ids) else cbind(ids, data),
+      geometry = sf::st_sfc(empty, crs = grid_crs(grid))[0]
+    ))
   }
 
   if (geometry == "point") {
@@ -694,7 +705,7 @@ st_as_sf.HexData <- function(x, ..., geometry = c("point", "polygon"),
     # Polygon geometry from cell boundaries
     unique_ids <- unique(x@cell_id)
 
-    polys_sf <- cell_to_sf(unique_ids, grid, shape = match.arg(shape),
+    polys_sf <- cell_to_sf(unique_ids, grid, shape = shape,
                            depth = depth)
 
     # Add cell_id to data for merge

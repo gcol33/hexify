@@ -538,3 +538,21 @@ test_that("summary of gridded data carries what the object prints", {
   expect_length(shown, 2)
   expect_lt(length(shown), length(utils::capture.output(print(s))))
 })
+
+test_that("st_as_sf of a HexData without rows is an empty sf like any other", {
+  for (g in list(hex_grid(resolution = 3, aperture = 3),
+                 suppressMessages(hex_grid(resolution = 2, type = "h3")))) {
+    hd <- hexify(data.frame(lon = c(10, 20), lat = 50, v = 1:2),
+                 lon = "lon", lat = "lat", grid = g)
+    for (geometry in c("point", "polygon")) {
+      full <- st_as_sf(hd, geometry = geometry)
+      expect_no_warning(none <- st_as_sf(hd[0, ], geometry = geometry))
+      expect_s3_class(none, "sf")
+      expect_equal(nrow(none), 0L)
+      expect_named(none, names(full))
+      expect_s3_class(sf::st_geometry(none), class(sf::st_geometry(full))[1])
+      expect_equal(sf::st_crs(none), sf::st_crs(full))
+      expect_equal(class(none$cell_id), class(full$cell_id))
+    }
+  }
+})
