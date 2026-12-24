@@ -129,6 +129,37 @@ test_that("HexData [[<- assignment works", {
   expect_equal(result[["new_col"]], c(100, 200))
 })
 
+test_that("HexData refuses a data column named like a cell column", {
+  df <- data.frame(lon = c(0, 10), lat = c(45, 50), value = c(1, 2))
+  result <- hexify(df, lon = "lon", lat = "lat", area_km2 = 1000)
+  before <- as.data.frame(result)
+
+  for (column in c("cell_id", "cell_cen_lon", "cell_cen_lat", "cell_area_km2",
+                   "cell_diag_km")) {
+    expect_error(result[[column]] <- c(1, 2), paste0("'", column, "' is a cell column"))
+  }
+  expect_error(result$cell_id <- c(1, 2), "'cell_id' is a cell column")
+  expect_error(result$cell_id <- NULL, "'cell_id' is a cell column")
+  expect_identical(names(result@data), names(df))
+  expect_identical(as.data.frame(result), before)
+
+  result[[3]] <- c(5, 6)
+  expect_equal(result$value, c(5, 6))
+})
+
+test_that("HexData reads its cell columns the same way everywhere", {
+  df <- data.frame(lon = c(0, 10), lat = c(45, 50), value = c(1, 2))
+  result <- hexify(df, lon = "lon", lat = "lat", area_km2 = 1000)
+  flat <- as.data.frame(result)
+
+  expect_identical(names(result), names(flat))
+  expect_identical(ncol(result), ncol(flat))
+  for (column in setdiff(names(result), names(df))) {
+    expect_identical(result[[column]], flat[[column]], info = column)
+    expect_identical(do.call(`$`, list(result, column)), flat[[column]], info = column)
+  }
+})
+
 test_that("HexData [ subsetting works with row indices", {
   df <- data.frame(lon = c(0, 10, 20), lat = c(45, 50, 55), value = 1:3)
   result <- hexify(df, lon = "lon", lat = "lat", area_km2 = 10000)

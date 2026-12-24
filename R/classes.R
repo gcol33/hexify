@@ -489,7 +489,9 @@ setMethod("names", "HexGridInfo", function(x) {
 #' - `nrow()`, `ncol()`, `dim()`: integer dimensions
 #' - `names()`: character vector of column names (including virtual cell columns)
 #' - `$`, `[[`: the requested column or cell data as a vector
-#' - `$<-`, `[[<-`: the modified HexData object
+#' - `$<-`, `[[<-`: the modified HexData object; the cell columns
+#'   (`cell_id`, `cell_cen_lon`, `cell_cen_lat`, `cell_area_km2`,
+#'   `cell_diag_km`) follow from the grid and cannot be assigned
 #' - `[`: subsetted HexData object or extracted data
 #' - `as.data.frame()`: data frame with original data plus cell columns
 #' - `as.list()`: named list containing data, grid, cell_id, and cell_center
@@ -498,6 +500,44 @@ setMethod("names", "HexGridInfo", function(x) {
 #' - `st_as_sf()`: an sf object, one feature per row
 #' - `st_crs()`: the grid's coordinate reference system, as for a HexGridInfo
 NULL
+
+#' The cell columns a HexData object carries beside its data
+#'
+#' They follow from the grid and the cell each row was assigned to, so they
+#' are read from the object and cannot be assigned.
+#' @noRd
+HEX_DATA_CELL_COLUMNS <- c("cell_id", "cell_cen_lon", "cell_cen_lat",
+                           "cell_area_km2", "cell_diag_km")
+
+#' One cell column of a HexData object
+#' @param x A HexData object
+#' @param name One of HEX_DATA_CELL_COLUMNS
+#' @return The column, one value per row
+#' @noRd
+hex_data_cell_column <- function(x, name) {
+  switch(name,
+         cell_id = x@cell_id,
+         cell_cen_lon = x@cell_center[, "lon"],
+         cell_cen_lat = x@cell_center[, "lat"],
+         cell_area_km2 = unname(cell_area(grid = x)),
+         cell_diag_km = rep(x@grid@diagonal_km, nrow(x@data)))
+}
+
+#' Stop when an assignment names a cell column of a HexData object
+#'
+#' A data column of that name would be hidden behind the cell column wherever
+#' the object is read.
+#' @param name The column an assignment names: a name, or a position
+#' @noRd
+check_data_column <- function(name) {
+  if (is.character(name) && any(name %in% HEX_DATA_CELL_COLUMNS)) {
+    stop(sprintf(paste0(
+      "'%s' is a cell column of a HexData object, set by its grid and the ",
+      "cell of each row; assign the values under another name"),
+      name[name %in% HEX_DATA_CELL_COLUMNS][1]), call. = FALSE)
+  }
+  invisible(TRUE)
+}
 
 #' @rdname HexData-class
 #' @export
@@ -526,7 +566,7 @@ setMethod("nrow", "HexData", function(x) {
 #' @rdname HexData-class
 #' @export
 setMethod("ncol", "HexData", function(x) {
-  ncol(x@data) + 5L  # +5 for cell_id, cell_cen_lon, cell_cen_lat, cell_area_km2, cell_diag_km
+  ncol(x@data) + length(HEX_DATA_CELL_COLUMNS)
 })
 
 #' @rdname HexData-class
@@ -538,35 +578,20 @@ setMethod("dim", "HexData", function(x) {
 #' @rdname HexData-class
 #' @export
 setMethod("names", "HexData", function(x) {
-  c(names(x@data), "cell_id", "cell_cen_lon", "cell_cen_lat", "cell_area_km2", "cell_diag_km")
+  c(names(x@data), HEX_DATA_CELL_COLUMNS)
 })
 
 #' @rdname HexData-class
 #' @export
 setMethod("$", "HexData", function(x, name) {
-  # Virtual cell columns
-  if (name == "cell_id") {
-    return(x@cell_id)
-  }
-  if (name == "cell_cen_lon") {
-    return(x@cell_center[, "lon"])
-  }
-  if (name == "cell_cen_lat") {
-    return(x@cell_center[, "lat"])
-  }
-  if (name == "cell_area_km2") {
-    return(unname(cell_area(grid = x)))
-  }
-  if (name == "cell_diag_km") {
-    return(rep(x@grid@diagonal_km, nrow(x@data)))
-  }
-  # Regular data columns
+  if (name %in% HEX_DATA_CELL_COLUMNS) return(hex_data_cell_column(x, name))
   x@data[[name]]
 })
 
 #' @rdname HexData-class
 #' @export
 setMethod("$<-", "HexData", function(x, name, value) {
+  check_data_column(name)
   x@data[[name]] <- value
   x
 })
@@ -607,13 +632,8 @@ setMethod("[", c("HexData", "ANY", "ANY"), function(x, i, j, ..., drop = FALSE) 
 #' @rdname HexData-class
 #' @export
 setMethod("[[", c("HexData", "ANY"), function(x, i) {
-  # Virtual cell columns by name
-  if (is.character(i)) {
-    if (i == "cell_id") return(x@cell_id)
-    if (i == "cell_cen_lon") return(x@cell_center[, "lon"])
-    if (i == "cell_cen_lat") return(x@cell_center[, "lat"])
-    if (i == "cell_area_km2") return(unname(cell_area(grid = x)))
-    if (i == "cell_diag_km") return(rep(x@grid@diagonal_km, nrow(x@data)))
+  if (is.character(i) && length(i) == 1L && i %in% HEX_DATA_CELL_COLUMNS) {
+    return(hex_data_cell_column(x, i))
   }
   x@data[[i]]
 })
@@ -621,6 +641,7 @@ setMethod("[[", c("HexData", "ANY"), function(x, i) {
 #' @rdname HexData-class
 #' @export
 setMethod("[[<-", c("HexData", "ANY", "missing", "ANY"), function(x, i, j, value) {
+  check_data_column(i)
   x@data[[i]] <- value
   x
 })
@@ -841,12 +862,7 @@ setMethod("as.data.frame", "HexData", function(x, row.names = NULL,
     df <- as.data.frame(sf::st_drop_geometry(df))
   }
 
-  # Add cell columns
-  df$cell_id <- x@cell_id
-  df$cell_cen_lon <- x@cell_center[, "lon"]
-  df$cell_cen_lat <- x@cell_center[, "lat"]
-  df$cell_area_km2 <- unname(cell_area(grid = x))
-  df$cell_diag_km <- rep(x@grid@diagonal_km, nrow(df))
+  for (name in HEX_DATA_CELL_COLUMNS) df[[name]] <- hex_data_cell_column(x, name)
 
   if (!is.null(row.names)) {
     rownames(df) <- row.names

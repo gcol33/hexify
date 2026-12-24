@@ -195,7 +195,9 @@ rows; printing it lists all of these and returns it invisibly
 \item \code{nrow()}, \code{ncol()}, \code{dim()}: integer dimensions
 \item \code{names()}: character vector of column names (including virtual cell columns)
 \item \code{$}, \code{[[}: the requested column or cell data as a vector
-\item \verb{$<-}, \verb{[[<-}: the modified HexData object
+\item \verb{$<-}, \verb{[[<-}: the modified HexData object; the cell columns
+(\code{cell_id}, \code{cell_cen_lon}, \code{cell_cen_lat}, \code{cell_area_km2},
+\code{cell_diag_km}) follow from the grid and cannot be assigned
 \item \code{[}: subsetted HexData object or extracted data
 \item \code{as.data.frame()}: data frame with original data plus cell columns
 \item \code{as.list()}: named list containing data, grid, cell_id, and cell_center
