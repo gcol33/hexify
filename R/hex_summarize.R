@@ -72,6 +72,17 @@ hex_summarize <- function(hex_data, ..., .fns = NULL, geometry = FALSE) {
     stop("Provide summary expressions via either '...' or '.fns', not both")
   }
 
+  # The cell columns of the result keep their names, so a summary cannot
+  # take one of them
+  info_cols <- c("cell_id", "cell_cen_lon", "cell_cen_lat", "cell_area_km2",
+                 "n_points")
+  taken <- intersect(c(names(dots), names(.fns)), info_cols)
+  if (length(taken) > 0) {
+    stop("hex_summarize() returns its own column(s) ",
+         paste(sprintf("'%s'", taken), collapse = ", "),
+         "; give the summary another name", call. = FALSE)
+  }
+
   # Group by cell_id, preserving first-occurrence order so cell_ids stays
   # aligned with split_df's group order (split() would otherwise sort groups)
   cell_ids <- unique(df$cell_id)
@@ -133,8 +144,6 @@ hex_summarize <- function(hex_data, ..., .fns = NULL, geometry = FALSE) {
   result$cell_area_km2 <- df$cell_area_km2[first_idx]
 
   # Reorder columns: cell info first, then summaries
-  info_cols <- c("cell_id", "cell_cen_lon", "cell_cen_lat", "cell_area_km2",
-                  "n_points")
   other_cols <- setdiff(names(result), info_cols)
   result <- result[, c(info_cols, other_cols), drop = FALSE]
   rownames(result) <- NULL

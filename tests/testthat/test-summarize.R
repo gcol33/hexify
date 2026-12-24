@@ -55,3 +55,13 @@ test_that("hex_summarize with geometry=TRUE returns sf", {
 test_that("hex_summarize rejects non-HexData input", {
   expect_error(hex_summarize(data.frame(x = 1)), "HexData")
 })
+
+test_that("hex_summarize refuses a summary named like one of its own columns", {
+  df <- data.frame(lon = c(10, 10.1, 30), lat = c(50, 50.1, 40), v = c(1, 2, 5))
+  hd <- hexify(df, grid = hex_grid(resolution = 4, aperture = 3))
+
+  expect_error(hex_summarize(hd, n_points = sum(v)), "'n_points'")
+  expect_error(hex_summarize(hd, .fns = list(cell_area_km2 = ~sum(.x$v))),
+               "'cell_area_km2'")
+  expect_equal(hex_summarize(hd, total = sum(v))$total, c(3, 5))
+})
