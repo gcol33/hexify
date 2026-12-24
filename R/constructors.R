@@ -430,25 +430,11 @@ hex_grid <- function(area_km2 = NULL,
            call. = FALSE)
     }
 
-    # Validate: exactly one of area_km2 or resolution
-    if (is.null(area_km2) && is.null(resolution)) {
-      stop("Exactly one of 'area_km2' or 'resolution' must be provided")
-    }
-    if (!is.null(area_km2) && !is.null(resolution)) {
-      stop("Provide either 'area_km2' or 'resolution', not both")
-    }
-
+    resolution <- check_grid_size(area_km2, resolution)
     if (!is.null(area_km2)) {
-      if (!is.numeric(area_km2) || area_km2 <= 0) {
-        stop("area_km2 must be a positive number")
-      }
       # Find closest H3 resolution by area
       resolution <- closest_h3_resolution(area_km2, radius_km)
     } else {
-      if (!is.numeric(resolution) || length(resolution) != 1 || is.na(resolution)) {
-        stop("resolution must be a single non-NA number")
-      }
-      resolution <- as.integer(resolution)
       if (resolution < H3_MIN_RESOLUTION || resolution > H3_MAX_RESOLUTION) {
         stop(sprintf("H3 resolution must be between %d and %d",
                      H3_MIN_RESOLUTION, H3_MAX_RESOLUTION))
@@ -502,6 +488,7 @@ hex_grid <- function(area_km2 = NULL,
   if (length(aperture) > 1L && is.null(resolution)) {
     stop("An aperture given per level needs 'resolution', not 'area_km2'")
   }
+  resolution <- check_grid_size(area_km2, resolution)
   aperture_str <- format_aperture(aperture, resolution)
 
   if (!is_mixed_aperture(aperture_str) &&
@@ -515,29 +502,12 @@ hex_grid <- function(area_km2 = NULL,
   }
 
   # -------------------------------------------------------------------------
-  # Validate area_km2 / resolution (exactly one required)
-  # -------------------------------------------------------------------------
-  if (is.null(area_km2) && is.null(resolution)) {
-    stop("Exactly one of 'area_km2' or 'resolution' must be provided")
-  }
-  if (!is.null(area_km2) && !is.null(resolution)) {
-    stop("Provide either 'area_km2' or 'resolution', not both")
-  }
-
-  # -------------------------------------------------------------------------
   # Calculate resolution from area if needed
   # -------------------------------------------------------------------------
   if (!is.null(area_km2)) {
-    if (!is.numeric(area_km2) || area_km2 <= 0) {
-      stop("area_km2 must be a positive number")
-    }
     resolution <- resolve_resolution_from_area(area_km2, aperture_str,
                                                radius_km, resround, polyhedron)
   } else {
-    if (!is.numeric(resolution) || length(resolution) != 1 || is.na(resolution)) {
-      stop("resolution must be a single non-NA number")
-    }
-    resolution <- as.integer(resolution)
     if (resolution < MIN_RESOLUTION || resolution > MAX_RESOLUTION) {
       stop(sprintf("Resolution must be between %d and %d",
                    MIN_RESOLUTION, MAX_RESOLUTION))
@@ -571,6 +541,38 @@ hex_grid <- function(area_km2 = NULL,
 
   # Validation happens automatically via setValidity
   grid
+}
+
+#' Check the cell size a grid is asked for
+#'
+#' A grid is sized by a target cell area or by a resolution, one of the two.
+#' A resolution is a level of the hierarchy, so a fractional one names no
+#' grid.
+#' @param area_km2 Target cell area, or NULL
+#' @param resolution Resolution, or NULL
+#' @return The resolution as an integer, or NULL when the area sizes the grid
+#' @noRd
+check_grid_size <- function(area_km2, resolution) {
+  if (is.null(area_km2) && is.null(resolution)) {
+    stop("Exactly one of 'area_km2' or 'resolution' must be provided")
+  }
+  if (!is.null(area_km2) && !is.null(resolution)) {
+    stop("Provide either 'area_km2' or 'resolution', not both")
+  }
+  if (!is.null(area_km2)) {
+    if (!is.numeric(area_km2) || length(area_km2) != 1L || !is.finite(area_km2) ||
+        area_km2 <= 0) {
+      stop("area_km2 must be a single positive number")
+    }
+    return(NULL)
+  }
+  if (!is.numeric(resolution) || length(resolution) != 1L || is.na(resolution)) {
+    stop("resolution must be a single non-NA number")
+  }
+  if (resolution != round(resolution)) {
+    stop(sprintf("resolution must be a whole number; got %s", format(resolution)))
+  }
+  as.integer(resolution)
 }
 
 # =============================================================================

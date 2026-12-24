@@ -59,6 +59,27 @@ test_that("hex_grid errors with invalid area_km2", {
   expect_error(hex_grid(area_km2 = "text"), "positive number")
 })
 
+test_that("hex_grid takes one area and one whole resolution", {
+  for (type in c("isea", "h3")) {
+    expect_error(hex_grid(area_km2 = c(100, 200), type = type),
+                 "area_km2 must be a single positive number")
+    expect_error(hex_grid(area_km2 = NA_real_, type = type),
+                 "area_km2 must be a single positive number")
+    expect_error(hex_grid(area_km2 = Inf, type = type),
+                 "area_km2 must be a single positive number")
+    expect_error(hex_grid(resolution = 2.5, type = type),
+                 "resolution must be a whole number; got 2.5")
+    expect_error(hex_grid(resolution = c(2, 3), type = type),
+                 "resolution must be a single non-NA number")
+    expect_error(hex_grid(resolution = "2", type = type),
+                 "resolution must be a single non-NA number")
+  }
+  expect_identical(hex_grid(resolution = 2)@resolution, 2L)
+  expect_identical(suppressMessages(hex_grid(resolution = 2, type = "h3"))@resolution, 2L)
+  expect_error(hex_grid(resolution = 2.5, aperture = c(4, 3)),
+               "resolution must be a whole number")
+})
+
 test_that("hex_grid errors with invalid resolution", {
   expect_error(hex_grid(resolution = -1), "must be between")
   expect_error(hex_grid(resolution = 100), "must be between")
