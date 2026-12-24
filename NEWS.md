@@ -1,3 +1,39 @@
+# hexify (development version)
+
+* `grid_rect()` takes a box across the antimeridian, given with
+  `xmin > xmax` as in GeoJSON or with a longitude past 180, on both backends.
+  An H3 box wider than 180 degrees, which returned the cells of the box going
+  the other way round (87 cells instead of 5,882 for the whole globe at
+  resolution 2), returns its own cells, and so does `grid_clip()` with an H3
+  grid and a boundary that wide. An sf, sfc or bbox object in another CRS is
+  read in the grid's. A box that is not four finite numbers, or with
+  `ymin > ymax`, stops on both backends.
+* An `NA` cell ID gives a missing result on ISEA grids, as on H3: `NA` from
+  functions returning one value per cell (`cell_to_lonlat()`, `cell_area()`,
+  `is_pentagon()`, `get_parent()`, `cell_to_index()`), an empty set from
+  `get_children()`, `get_siblings()` and `get_neighbors()`. `hex_aggregate()`
+  stops with a message naming the `NA`.
+* `lonlat_to_cell()` on ISEA grids, `hexify_quad_ij_to_cell()`,
+  `hexify_quad_ij_to_icosa_tri()`, `hexify_quad_xy_to_cell()` and
+  `hexify_icosa_tri_to_plane()` stop on coordinate vectors of different
+  lengths. They read past the end of the shorter one and returned cells for
+  whatever lay there; a length-one argument was never recycled.
+* `hex_summarize()` names an unnamed summary by its code, as
+  `dplyr::summarise()` does, and stops, naming the summary and the cell, when
+  one returns other than one value per cell. A summary named like one of the
+  result's own columns (`cell_id`, `cell_cen_lon`, `cell_cen_lat`,
+  `cell_area_km2`, `n_points`) stops; it was dropped without a message.
+* Assigning a HexData column named like a cell column (`hd$cell_id <- x`)
+  stops; the values were stored where no read of the object showed them.
+* HexData objects without rows work in `as.data.frame()`, `hex_summarize()`
+  and `st_as_sf()`, with point and polygon geometry.
+* `hex_grid()` stops on a fractional `resolution`, which it truncated, and
+  names an `area_km2` that is not a single positive number.
+* Empty input to `hex_compact()` and `hex_uncompact()` gives an empty set, and to
+  `hex_distance()` no distances.
+* `hexify()` names the cause when sf data holds anything but one point per
+  row.
+
 # hexify 0.9.2
 
 * A test of the OGC orientation compared a 17-digit latitude literal bit for
