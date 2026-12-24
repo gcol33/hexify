@@ -15,7 +15,8 @@
 #' towards north, and are returned as lines in longitude and latitude, ready
 #' for any map of the cells.
 #'
-#' @param cell_id Cell IDs, each listed once.
+#' @param cell_id Cell IDs, each listed once. An \code{NA} cell ID has no
+#'   glyph.
 #' @param value Values shown by the right-hand rays.
 #' @param grid A HexGridInfo or HexData object.
 #' @param lower,upper Optional bounds of \code{value} (such as a confidence
@@ -84,7 +85,7 @@ hex_rays <- function(cell_id, value, grid, lower = NULL, upper = NULL,
   meta <- list()
   for (s in sides) {
     for (i in seq_len(n)) {
-      if (is.na(s$value[i])) next
+      if (is.na(s$value[i]) || is.na(cell_id[i])) next
       a <- glyph_angle(s$value[i], s$limits, s$sign)
       ray <- tangent_points(ctr$lon_deg[i], ctr$lat_deg[i], c(0, reach[i]), c(a, a),
                             icosa)
@@ -114,7 +115,8 @@ hex_rays <- function(cell_id, value, grid, lower = NULL, upper = NULL,
 #' colouring the triangles shows the change from cell to cell in every
 #' direction (Carr et al. 1997, after K. and R. Keister).
 #'
-#' @param cell_id Cell IDs, each listed once.
+#' @param cell_id Cell IDs, each listed once. An \code{NA} cell ID has no
+#'   triangles.
 #' @param grid A HexGridInfo or HexData object.
 #' @param value Optional values, one per cell. A neighbour not in
 #'   \code{cell_id} or with an \code{NA} value gives an \code{NA} change.
@@ -140,7 +142,9 @@ hex_rays <- function(cell_id, value, grid, lower = NULL, upper = NULL,
 hex_triangles <- function(cell_id, grid, value = NULL) {
   g <- extract_grid(grid)
   if (!is_h3_grid(g)) cell_id <- as_cell_id(cell_id)
-  if (anyDuplicated(cell_id)) stop("cell_id must list each cell once", call. = FALSE)
+  if (anyDuplicated(cell_id[!is.na(cell_id)])) {
+    stop("cell_id must list each cell once", call. = FALSE)
+  }
   if (!is.null(value)) {
     check_glyph_values(length(cell_id), value = value)
   }
@@ -150,7 +154,7 @@ hex_triangles <- function(cell_id, grid, value = NULL) {
   geoms <- list()
   from <- integer(0)
   nb <- list()
-  for (i in seq_along(cell_id)) {
+  for (i in which(!is.na(cell_id))) {
     walls <- ring_walls(rings[[i]], c(ctr$lon_deg[i], ctr$lat_deg[i]), g)
     for (w in walls) {
       geoms[[length(geoms) + 1L]] <- sf::st_polygon(list(
@@ -222,14 +226,15 @@ tangent_points <- function(lon, lat, d, angle, icosa = numeric(0)) {
 }
 
 #' Angular distance (radians) from each cell's centre to the middle of a
-#' wall: the inradius of the regular hexagon with the cell's area
+#' wall: the inradius of the regular hexagon with the cell's area; NA for an
+#' NA cell ID
 #' @noRd
 cell_inradius <- function(cell_id, g) {
   omega <- cell_area(cell_id, g) / body_surface_km2(grid_radius_km(g)) * 4 * pi
-  hexagon <- !is_pentagon(cell_id, g)
+  pentagon <- is_pentagon(cell_id, g) %in% TRUE
   r <- sqrt(omega / (2 * sqrt(3)))
   # A pentagon has five sixths of a hexagon's area at the same inradius.
-  r[!hexagon] <- sqrt(omega[!hexagon] * 6 / 5 / (2 * sqrt(3)))
+  r[pentagon] <- sqrt(omega[pentagon] * 6 / 5 / (2 * sqrt(3)))
   unname(r)
 }
 

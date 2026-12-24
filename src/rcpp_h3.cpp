@@ -389,6 +389,15 @@ Rcpp::List cpp_h3_gridDisk(Rcpp::CharacterVector cell_ids, int k) {
     return out;
 }
 
+// The disk of a cell that has none: no rows, with the columns a disk has
+static Rcpp::DataFrame empty_disk() {
+    return Rcpp::DataFrame::create(
+        Rcpp::Named("cell_id") = Rcpp::CharacterVector(0),
+        Rcpp::Named("ring_distance") = Rcpp::IntegerVector(0),
+        Rcpp::Named("stringsAsFactors") = false
+    );
+}
+
 // [[Rcpp::export]]
 Rcpp::List cpp_h3_gridDiskDistances(Rcpp::CharacterVector cell_ids, int k) {
     R_xlen_t n = cell_ids.size();
@@ -402,12 +411,12 @@ Rcpp::List cpp_h3_gridDiskDistances(Rcpp::CharacterVector cell_ids, int k) {
 
     for (R_xlen_t i = 0; i < n; i++) {
         if (cell_ids[i] == NA_STRING) {
-            out[i] = Rcpp::DataFrame::create();
+            out[i] = empty_disk();
             continue;
         }
         H3Index h = string_to_h3(CHAR(cell_ids[i]));
         if (h == H3_NULL) {
-            out[i] = Rcpp::DataFrame::create();
+            out[i] = empty_disk();
             continue;
         }
 
@@ -415,7 +424,7 @@ Rcpp::List cpp_h3_gridDiskDistances(Rcpp::CharacterVector cell_ids, int k) {
         std::vector<int> distances(max_size, -1);
         err = hexify_h3_gridDiskDistances(h, k, disk.data(), distances.data());
         if (err != E_SUCCESS) {
-            out[i] = Rcpp::DataFrame::create();
+            out[i] = empty_disk();
             continue;
         }
 

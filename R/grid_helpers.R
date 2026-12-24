@@ -313,7 +313,16 @@ lonlat_to_cell <- function(lon, lat, grid) {
 #'   2^53 and digit strings are accepted), character for H3 grids
 #' @param grid A HexGridInfo or HexData object
 #'
-#' @return Data frame with lon_deg and lat_deg columns
+#' @return Data frame with lon_deg and lat_deg columns, \code{NA} in the row
+#'   of an \code{NA} cell ID
+#'
+#' @details
+#' A missing cell ID gives a missing result in every function that takes cell
+#' IDs, as \code{\link{lonlat_to_cell}} returns \code{NA} for a missing
+#' coordinate: \code{NA} where a function returns one value per cell, and an
+#' empty vector where it returns a set of cells (\code{\link{get_children}},
+#' \code{\link{get_neighbors}}, \code{\link{get_siblings}}). Functions that
+#' draw cells leave an \code{NA} cell out.
 #'
 #' @seealso \code{\link{lonlat_to_cell}} for the forward operation
 #'
@@ -858,7 +867,8 @@ grid_clip <- function(boundary, grid, crop = TRUE) {
 #'   used.
 #' @param grid A HexGridInfo or HexData object.
 #'
-#' @return Named numeric vector of areas in km², one per \code{cell_id}.
+#' @return Named numeric vector of areas in km², one per \code{cell_id};
+#'   \code{NA} for an \code{NA} cell ID.
 #'
 #' @details
 #' On the ISEA and IVEA projections, both equal-area, every hexagon of a
@@ -960,10 +970,10 @@ grid_quad_ij <- function(cell_id, g) {
 #' @param cell_id Cell IDs: integer64 for ISEA grids (whole numbers below
 #'   2^53 and digit strings are accepted), character for H3 grids
 #' @param g HexGridInfo object
-#' @return Integer vector of side counts
+#' @return Integer vector of side counts, NA for an NA cell ID
 #' @noRd
 isea_cell_sides <- function(cell_id, g) {
-  if (is_hex9_grid(g)) return(rep(6L, length(cell_id)))
+  if (is_hex9_grid(g)) return(ifelse(is.na(as_cell_id(cell_id)), NA_integer_, 6L))
   valence <- solid_info(grid_polyhedron(g))$valence
   qij <- grid_quad_ij(cell_id, g)
   at_vertex <- g@resolution == 0L | (qij$i == 0 & qij$j == 0)
@@ -1051,7 +1061,7 @@ isea_index_to_cells <- function(index, aperture_int, index_type, icosa) {
 #'   into a 64-bit integer as integer64.
 #'
 #' @return Character vector of hierarchical index strings, or the form
-#'   `form` names
+#'   `form` names; `NA` for an `NA` cell ID
 #'
 #' @details
 #' A cell ID numbers the cells of one resolution from 1, so it names a cell
@@ -1134,8 +1144,15 @@ cell_to_index <- function(cell_id, grid,
   }
   if (form %in% ZIRS_FORMS) {
     check_zirs_grid(g)
-    f <- zirs_fields(as_cell_id(cell_id), g)
-    return(if (form == "textZIRS") zirs_text(f, g@aperture) else zirs_uint64(f, g@aperture))
+    ids <- as_cell_id(cell_id)
+    if (form == "textZIRS") {
+      return(over_known_cells(ids, NA_character_, function(known) {
+        zirs_text(zirs_fields(known, g), g@aperture)
+      }))
+    }
+    return(over_known_cells(ids, bit64::NA_integer64_, function(known) {
+      zirs_uint64(zirs_fields(known, g), g@aperture)
+    }))
   }
 
   # H3 cell IDs are already hierarchical index strings
@@ -1292,7 +1309,8 @@ check_index_resolution <- function(res, resolution, index) {
 #'
 #' @return Parent cell IDs, of the type the grid's cell IDs have. With
 #'   \code{overlapping = TRUE}, a list with one vector per input cell, the
-#'   parent holding the cell's centre first.
+#'   parent holding the cell's centre first. An \code{NA} cell ID has an
+#'   \code{NA} parent.
 #'
 #' @details
 #' A cell's parent is the coarser cell holding its centre. The hexagons of
@@ -1427,7 +1445,8 @@ cell_corner_rings <- function(cell_id, g) {
 #' @param include_self If \code{TRUE}, keep the cell itself among its
 #'   siblings.
 #'
-#' @return List with one vector of cell IDs per input cell.
+#' @return List with one vector of cell IDs per input cell, empty for an
+#'   \code{NA} cell ID.
 #'
 #' @details
 #' The parent is the one \code{\link{get_parent}} returns, the coarser cell
@@ -1464,8 +1483,9 @@ get_siblings <- function(cell_id, grid, include_self = FALSE) {
 #'   per child with its \code{parent_id}.
 #'
 #' @return List of vectors of child cell IDs, one per input
-#'   cell; with \code{as_sf = TRUE}, an sf object with columns
-#'   \code{parent_id}, \code{cell_id} and \code{geometry}.
+#'   cell, empty for an \code{NA} cell ID; with \code{as_sf = TRUE}, an sf
+#'   object with columns \code{parent_id}, \code{cell_id} and
+#'   \code{geometry}.
 #'
 #' @keywords internal
 #' @export
@@ -1609,12 +1629,14 @@ grid_at_resolution <- function(g, resolution) {
 #' @param front List of integer64 vectors of cell IDs, one per requested cell
 #' @param resolution Resolution the cells in `front` are at
 #' @param g The grid the cells came from
-#' @return A list of the same length, each element the children, sorted
+#' @return A list of the same length, each element the children, sorted; an
+#'   NA cell ID has none
 #' @noRd
 isea_children_one_level <- function(front, resolution, g) {
-  parents <- unique(cell_id_unlist(front))
+  ids <- cell_id_unlist(front)
+  parents <- unique(ids[!is.na(ids)])
   if (length(parents) == 0) {
-    return(front)
+    return(lapply(front, function(x) x[!is.na(x)]))
   }
 
   index_type <- index_type_for_aperture(g@aperture)
@@ -1652,8 +1674,9 @@ isea_children_one_level <- function(front, resolution, g) {
   children <- unname(split(cand[keep], factor(cand_parent[keep],
                                               levels = seq_along(parents))))
 
-  ids <- cell_id_unlist(front)
-  kids <- children[match(ids, parents)]
+  at <- match(ids, parents)
+  kids <- rep(list(parents[0]), length(ids))
+  kids[!is.na(at)] <- children[at[!is.na(at)]]
   slot <- rep(rep(seq_along(front), lengths(front)), lengths(kids))
   lapply(unname(split(cell_id_unlist(kids),
                       factor(slot, levels = seq_along(front)))),

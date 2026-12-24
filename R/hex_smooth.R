@@ -12,7 +12,8 @@
 #' Only the cells in \code{cell_id} take part: a neighbour that is not listed,
 #' or whose value is \code{NA}, does not contribute, so a cell at the edge of
 #' the data averages over the neighbours it has. A pentagon averages over its
-#' five neighbours. A cell whose value is \code{NA} stays \code{NA}.
+#' five neighbours. A cell whose value is \code{NA} stays \code{NA}. A value
+#' at an \code{NA} cell ID has no neighbours and stays as it is.
 #'
 #' \code{group} restricts the smoothing to cells of the same group, such as
 #' land and ocean: a neighbour in another group does not contribute, so values
@@ -60,7 +61,9 @@ hex_smooth <- function(cell_id, value, grid, steps = 1L, self_weight = 1,
   n <- length(cell_id)
   validate_same_length(list(cell_id = cell_id, value = value), "hex_smooth")
   if (!is.numeric(value)) stop("value must be numeric", call. = FALSE)
-  if (anyDuplicated(cell_id)) stop("cell_id must list each cell once", call. = FALSE)
+  if (anyDuplicated(cell_id[!is.na(cell_id)])) {
+    stop("cell_id must list each cell once", call. = FALSE)
+  }
   if (length(steps) != 1L || is.na(steps) || steps < 0 || steps != round(steps)) {
     stop("steps must be a non-negative whole number", call. = FALSE)
   }

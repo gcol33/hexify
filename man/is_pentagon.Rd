@@ -12,7 +12,8 @@ is_pentagon(cell_id, grid)
 \item{grid}{A HexGridInfo or HexData object specifying the grid.}
 }
 \value{
-A logical vector. \code{TRUE} for pentagon cells, \code{FALSE} for hexagons.
+A logical vector. \code{TRUE} for pentagon cells, \code{FALSE} for hexagons,
+\code{NA} for an \code{NA} cell ID.
 }
 \description{
 Identifies which cells are pentagons. A hexagonal grid on the icosahedron

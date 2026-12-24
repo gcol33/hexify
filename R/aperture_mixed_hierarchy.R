@@ -125,10 +125,12 @@ mixed_get_parent <- function(cell_id, resolution, aperture, levels = 1L,
 #' cells) every child cell is tested (cheap and exhaustive). Otherwise children
 #' form a connected patch, so a breadth-first walk over neighbours, seeded from
 #' an (i,j) box and grown only through cells that pass the parent test, visits
-#' them all without relying on sampling density. Returns child IDs sorted.
+#' them all without relying on sampling density. Returns child IDs sorted,
+#' none for an NA cell ID.
 #' @noRd
 mixed_get_children_one <- function(cell_id, resolution, child_res, aperture,
                                    n_cells_child, polyhedron = "icosahedron") {
+  if (is.na(cell_id)) return(as_cell_id(cell_id)[0])
   # Coarse levels: exhaustive filter (no locality assumptions, cheap).
   if (n_cells_child <= 2000) {
     all_child <- as_cell_id(seq_len(n_cells_child))
@@ -214,10 +216,12 @@ mixed_get_children_one <- function(cell_id, resolution, child_res, aperture,
 # digits yields the parent's index, so the string sorts by spatial ancestry.
 mixed_index_digit_width <- 2L
 
-#' Encode a single mixed cell to its hierarchical index string.
+#' Encode a single mixed cell to its hierarchical index string; NA for an NA
+#' cell ID.
 #' @noRd
 mixed_cell_to_index_one <- function(cell_id, resolution, aperture,
                                     polyhedron = "icosahedron") {
+  if (is.na(cell_id)) return(NA_character_)
   if (resolution == 0) {
     return(sprintf("%02d", as.integer(cell_id)))
   }

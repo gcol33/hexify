@@ -16,7 +16,8 @@ get_siblings(cell_id, grid, include_self = FALSE)
 siblings.}
 }
 \value{
-List with one vector of cell IDs per input cell.
+List with one vector of cell IDs per input cell, empty for an
+\code{NA} cell ID.
 }
 \description{
 Returns the other children of each cell's parent.

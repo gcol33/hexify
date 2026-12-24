@@ -66,6 +66,22 @@ cell_id_unlist <- function(x) {
   out
 }
 
+#' Results of a function over the cell IDs that are not NA
+#'
+#' A missing cell ID has a missing result, so `fn` sees only the IDs that name
+#' a cell.
+#' @param ids Cell IDs
+#' @param missing The result an NA cell ID gets, of the type `fn` returns
+#' @param fn Function of the known cell IDs returning one result per ID
+#' @return Vector with one result per ID, `missing` where the ID is NA
+#' @noRd
+over_known_cells <- function(ids, missing, fn) {
+  out <- rep(missing, length(ids))
+  known <- !is.na(ids)
+  if (any(known)) out[known] <- fn(ids[known])
+  out
+}
+
 #' Finest resolution of an ISEA aperture on a solid whose cell IDs fit in a
 #' signed 64-bit integer
 #'

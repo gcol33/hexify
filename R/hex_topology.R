@@ -11,7 +11,8 @@
 #' @param cell_id Cell IDs to check. integer64 for ISEA, character for H3.
 #' @param grid A HexGridInfo or HexData object specifying the grid.
 #'
-#' @return A logical vector. `TRUE` for pentagon cells, `FALSE` for hexagons.
+#' @return A logical vector. `TRUE` for pentagon cells, `FALSE` for hexagons,
+#'   `NA` for an `NA` cell ID.
 #'
 #' @details
 #' **H3 backend:** Uses the vendored H3 `isPentagon` function.

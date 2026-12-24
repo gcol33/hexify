@@ -15,7 +15,8 @@ used.}
 \item{grid}{A HexGridInfo or HexData object.}
 }
 \value{
-Named numeric vector of areas in km², one per \code{cell_id}.
+Named numeric vector of areas in km², one per \code{cell_id};
+\code{NA} for an \code{NA} cell ID.
 }
 \description{
 Returns the area of each cell in square kilometers. On the ISEA and IVEA

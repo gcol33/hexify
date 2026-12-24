@@ -19,8 +19,9 @@ per child with its \code{parent_id}.}
 }
 \value{
 List of vectors of child cell IDs, one per input
-cell; with \code{as_sf = TRUE}, an sf object with columns
-\code{parent_id}, \code{cell_id} and \code{geometry}.
+cell, empty for an \code{NA} cell ID; with \code{as_sf = TRUE}, an sf
+object with columns \code{parent_id}, \code{cell_id} and
+\code{geometry}.
 }
 \description{
 Returns the child cells at a finer resolution.

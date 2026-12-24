@@ -32,6 +32,12 @@ inline double cell_id_slot(int64_t v) {
   return d;
 }
 
+// Whether an integer64 slot holds NA. A missing cell ID is carried through
+// every vectorised entry point as a missing result.
+inline bool cell_id_is_na(double slot) {
+  return cell_id_get(slot) == kCellIdNA;
+}
+
 // Stops unless `x` is an integer64 vector. A plain double reaching here would
 // be read as the bits of an integer, so every entry point taking IDs checks.
 inline void require_cell_ids(const Rcpp::NumericVector& x) {

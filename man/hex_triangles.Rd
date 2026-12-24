@@ -7,7 +7,8 @@
 hex_triangles(cell_id, grid, value = NULL)
 }
 \arguments{
-\item{cell_id}{Cell IDs, each listed once.}
+\item{cell_id}{Cell IDs, each listed once. An \code{NA} cell ID has no
+triangles.}
 
 \item{grid}{A HexGridInfo or HexData object.}
 

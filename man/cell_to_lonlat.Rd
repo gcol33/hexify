@@ -13,10 +13,19 @@ cell_to_lonlat(cell_id, grid)
 \item{grid}{A HexGridInfo or HexData object}
 }
 \value{
-Data frame with lon_deg and lat_deg columns
+Data frame with lon_deg and lat_deg columns, \code{NA} in the row
+of an \code{NA} cell ID
 }
 \description{
 Converts DGGS cell IDs back to geographic coordinates (cell centers).
+}
+\details{
+A missing cell ID gives a missing result in every function that takes cell
+IDs, as \code{\link{lonlat_to_cell}} returns \code{NA} for a missing
+coordinate: \code{NA} where a function returns one value per cell, and an
+empty vector where it returns a set of cells (\code{\link{get_children}},
+\code{\link{get_neighbors}}, \code{\link{get_siblings}}). Functions that
+draw cells leave an \code{NA} cell out.
 }
 \examples{
 grid <- hex_grid(area_km2 = 1000)

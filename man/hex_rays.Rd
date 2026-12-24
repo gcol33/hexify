@@ -19,7 +19,8 @@ hex_rays(
 )
 }
 \arguments{
-\item{cell_id}{Cell IDs, each listed once.}
+\item{cell_id}{Cell IDs, each listed once. An \code{NA} cell ID has no
+glyph.}
 
 \item{value}{Values shown by the right-hand rays.}
 

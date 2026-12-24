@@ -36,7 +36,8 @@ has the same area, so the mean is also the area-weighted mean.
 Only the cells in \code{cell_id} take part: a neighbour that is not listed,
 or whose value is \code{NA}, does not contribute, so a cell at the edge of
 the data averages over the neighbours it has. A pentagon averages over its
-five neighbours. A cell whose value is \code{NA} stays \code{NA}.
+five neighbours. A cell whose value is \code{NA} stays \code{NA}. A value
+at an \code{NA} cell ID has no neighbours and stays as it is.
 
 \code{group} restricts the smoothing to cells of the same group, such as
 land and ocean: a neighbour in another group does not contribute, so values

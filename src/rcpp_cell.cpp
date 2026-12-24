@@ -437,9 +437,11 @@ static inline int64_t frame_encode(const QuadFrame& f, int quad, long long i, lo
 
 // The 0-based index of a cell ID. Stops unless the ID names a cell of the
 // grid, so no table is ever indexed with a quad, i or j read from NA or an
-// out-of-range ID.
+// out-of-range ID. Entry points give a missing result for NA before they
+// reach this.
 static inline uint64_t frame_cell_index(const QuadFrame& f, int64_t id) {
-    if (id == hexify::kCellIdNA || id < 1 || static_cast<uint64_t>(id) > f.nCells) {
+    if (id == hexify::kCellIdNA) Rcpp::stop("cell_id must not be NA");
+    if (id < 1 || static_cast<uint64_t>(id) > f.nCells) {
         Rcpp::stop("cell_id must be a whole number in [1, %lld] for resolution %d",
                    static_cast<long long>(f.nCells), f.resolution);
     }
@@ -757,7 +759,7 @@ SEXP cpp_cell_to_z7(NumericVector icosa, NumericVector cell_id, int resolution,
     CharacterVector hex(fm == Z7Form::Hex ? n : 0);
 
     for (R_xlen_t k = 0; k < n; k++) {
-        if (hexify::cell_id_get(cell_id[k]) == hexify::kCellIdNA) {
+        if (hexify::cell_id_is_na(cell_id[k])) {
             if (fm == Z7Form::Hex) hex[k] = NA_STRING;
             continue;
         }
@@ -860,7 +862,7 @@ NumericVector cpp_mixed_parent(NumericVector icosa, NumericVector cell_id,
     R_xlen_t n = cell_id.size();
     NumericVector result = hexify::cell_id_na(n);
     for (R_xlen_t k = 0; k < n; k++) {
-        if (hexify::cell_id_get(cell_id[k]) == hexify::kCellIdNA) continue;
+        if (hexify::cell_id_is_na(cell_id[k])) continue;
         int quad;
         long long i, j;
         frame_decode(child, cell_id[k], quad, i, j);
@@ -898,10 +900,11 @@ DataFrame cpp_cell_to_lonlat(NumericVector icosa, NumericVector cell_id,
     hexify::require_cell_ids(cell_id);
     QuadFrame f = grid_frame(resolution, aperture, ap_seq);
     R_xlen_t n = cell_id.size();
-    NumericVector lon(n);
-    NumericVector lat(n);
+    NumericVector lon(n, NA_REAL);
+    NumericVector lat(n, NA_REAL);
 
     for (R_xlen_t k = 0; k < n; k++) {
+        if (hexify::cell_id_is_na(cell_id[k])) continue;
         int quad;
         long long i, j;
         frame_decode(f, cell_id[k], quad, i, j);
@@ -913,8 +916,6 @@ DataFrame cpp_cell_to_lonlat(NumericVector icosa, NumericVector cell_id,
         double icosa_triangle_x, icosa_triangle_y;
         if (!hexify::try_quad_xy_to_icosa_tri(quad, quad_x, quad_y, icosa_triangle_face,
                                               icosa_triangle_x, icosa_triangle_y)) {
-            lon[k] = NA_REAL;
-            lat[k] = NA_REAL;
             continue;
         }
 
@@ -938,11 +939,12 @@ DataFrame cpp_cell_to_quad_ij(NumericVector icosa, NumericVector cell_id, int re
     hexify::require_cell_ids(cell_id);
     QuadFrame f = grid_frame(resolution, aperture, ap_seq);
     R_xlen_t n = cell_id.size();
-    IntegerVector out_quad(n);
-    NumericVector out_i(n);
-    NumericVector out_j(n);
+    IntegerVector out_quad(n, NA_INTEGER);
+    NumericVector out_i(n, NA_REAL);
+    NumericVector out_j(n, NA_REAL);
 
     for (R_xlen_t k = 0; k < n; k++) {
+        if (hexify::cell_id_is_na(cell_id[k])) continue;
         int quad;
         long long i, j;
         frame_decode(f, cell_id[k], quad, i, j);
@@ -973,11 +975,12 @@ DataFrame cpp_cell_to_quad_xy(NumericVector icosa, NumericVector cell_id, int re
     hexify::require_cell_ids(cell_id);
     QuadFrame f = quad_frame(resolution, aperture, {});
     R_xlen_t n = cell_id.size();
-    IntegerVector out_quad(n);
-    NumericVector out_qx(n);
-    NumericVector out_qy(n);
+    IntegerVector out_quad(n, NA_INTEGER);
+    NumericVector out_qx(n, NA_REAL);
+    NumericVector out_qy(n, NA_REAL);
 
     for (R_xlen_t k = 0; k < n; k++) {
+        if (hexify::cell_id_is_na(cell_id[k])) continue;
         int quad;
         long long i, j;
         frame_decode(f, cell_id[k], quad, i, j);
@@ -1088,11 +1091,12 @@ DataFrame cpp_cell_to_icosa_tri(NumericVector icosa, NumericVector cell_id, int 
     hexify::require_cell_ids(cell_id);
     QuadFrame f = quad_frame(resolution, aperture, {});
     R_xlen_t n = cell_id.size();
-    IntegerVector out_face(n);
-    NumericVector out_tx(n);
-    NumericVector out_ty(n);
+    IntegerVector out_face(n, NA_INTEGER);
+    NumericVector out_tx(n, NA_REAL);
+    NumericVector out_ty(n, NA_REAL);
 
     for (R_xlen_t k = 0; k < n; k++) {
+        if (hexify::cell_id_is_na(cell_id[k])) continue;
         int quad;
         long long i, j;
         frame_decode(f, cell_id[k], quad, i, j);
@@ -1812,11 +1816,13 @@ static NumericMatrix closed_ring(const std::vector<double>& lon,
 // ============================================================================
 
 // A cell placed in the quad plane: its quad, centre, and whether it sits at an
-// icosahedral vertex.
+// icosahedral vertex. `missing` marks the place of an NA cell ID, which has
+// no geometry.
 struct CellPlane {
     int quad;
     double qx, qy;
     bool at_vertex;
+    bool missing;
 };
 
 // The cells of a grid in the quad plane, with the hexagon's circumradius and
@@ -1836,6 +1842,13 @@ static CellPlanes cell_planes(const NumericVector& cell_id, const QuadFrame& f) 
 
     for (R_xlen_t k = 0; k < cell_id.size(); k++) {
         CellPlane& c = out.cells[k];
+        c.missing = hexify::cell_id_is_na(cell_id[k]);
+        if (c.missing) {
+            c.quad = -1;
+            c.qx = c.qy = NA_REAL;
+            c.at_vertex = false;
+            continue;
+        }
         long long i, j;
         frame_decode(f, cell_id[k], c.quad, i, j);
         frame_ij_to_xy(f, c.quad, i, j, c.qx, c.qy);
@@ -1844,6 +1857,15 @@ static CellPlanes cell_planes(const NumericVector& cell_id, const QuadFrame& f) 
     return out;
 }
 
+// Stops where a missing cell has no result to stand for it
+static void require_no_missing(const CellPlanes& g) {
+    for (const CellPlane& c : g.cells) {
+        if (c.missing) Rcpp::stop("cell_id must not be NA");
+    }
+}
+
+// The boundary of each cell as a closed lon/lat ring; a matrix of no rows for
+// an NA cell ID.
 static List cell_rings(const NumericVector& cell_id, const QuadFrame& f,
                        const EdgeLimits& lim) {
     CellPlanes g = cell_planes(cell_id, f);
@@ -1851,6 +1873,12 @@ static List cell_rings(const NumericVector& cell_id, const QuadFrame& f,
     std::vector<double> lon, lat;
     for (R_xlen_t k = 0; k < cell_id.size(); k++) {
         const CellPlane& c = g.cells[k];
+        if (c.missing) {
+            NumericMatrix none(0, 2);
+            colnames(none) = CharacterVector::create("lon", "lat");
+            result[k] = none;
+            continue;
+        }
         cell_boundary_lonlat(c.quad, c.qx, c.qy, g.radius, g.rotation_deg,
                              c.at_vertex, lim, lon, lat);
         pole_corners(lon, lat);
@@ -2080,7 +2108,7 @@ static hexify::UnitVec cell_centre_sphere(const CellPlane& c) {
 
 // Solid angle of each cell, in steradians: its walls are followed on the
 // sphere to 'tolerance' (cell_walls_sphere) and the area they enclose summed
-// (enclosed_solid_angle).
+// (enclosed_solid_angle). NA for an NA cell ID.
 static NumericVector cell_solid_angles(const NumericVector& cell_id,
                                        const QuadFrame& f, double tolerance) {
     CellPlanes g = cell_planes(cell_id, f);
@@ -2090,6 +2118,10 @@ static NumericVector cell_solid_angles(const NumericVector& cell_id,
     std::vector<std::vector<hexify::UnitVec>> walls;
     std::vector<std::vector<WallPiece>> frames;
     for (R_xlen_t k = 0; k < cell_id.size(); k++) {
+        if (g.cells[k].missing) {
+            out[k] = NA_REAL;
+            continue;
+        }
         cell_walls_sphere(g, g.cells[k], tolerance, edges, pieces, walls, frames);
         out[k] = hexify::enclosed_solid_angle(walls);
     }
@@ -2252,6 +2284,8 @@ List cpp_cell_overlap_solid_angles(NumericVector icosa, NumericVector cell_id,
     const CellPlanes gc = cell_planes(cell_id, grid_frame(resolution, aperture, ap_seq));
     const CellPlanes gp = cell_planes(parent_id, grid_frame(parent_resolution, parent_aperture,
                                                             parent_ap_seq));
+    require_no_missing(gc);
+    require_no_missing(gp);
     std::vector<PlaneEdge> edges;
     std::vector<FacePiece> pieces;
     std::vector<hexify::UnitVec> pts;
@@ -2303,7 +2337,7 @@ List cpp_cell_overlap_solid_angles(NumericVector icosa, NumericVector cell_id,
 // on the face, which a layout of the unfolded solid places in the plane. Where
 // a path crosses onto another face the crossing point appears on both faces,
 // so the points of one face run unbroken, also where a layout puts faces that
-// meet on the solid apart.
+// meet on the solid apart. An NA cell ID has no path.
 // [[Rcpp::export]]
 NumericMatrix cpp_cell_surface_paths(NumericVector icosa,
                                      NumericVector cell_id, int resolution,
@@ -2328,6 +2362,7 @@ NumericMatrix cpp_cell_surface_paths(NumericVector icosa,
     };
 
     for (R_xlen_t k = 0; k < cell_id.size(); k++) {
+        if (g.cells[k].missing) continue;
         cell_face_pieces(g, g.cells[k], edges, pieces);
         for (size_t i = 0; i < pieces.size(); i++) {
             const FacePiece& p = pieces[i];
@@ -2548,7 +2583,8 @@ static void z7_neighbors(const QuadFrame& f, int quad, long long i, long long j,
     }
 }
 
-// The six cells adjacent to each of `cell_id`, in the frame's own grid.
+// The six cells adjacent to each of `cell_id`, in the frame's own grid; none
+// for an NA cell ID.
 //
 // The six neighbours are the generator times the six units of the Eisenstein
 // integers, so one step table serves every lattice. A cell with a step leaving
@@ -2570,6 +2606,10 @@ static Rcpp::List neighbors_in_frame(const Rcpp::NumericVector& cell_id,
                              hexify::z7::igeo7_labels();
 
     for (int k = 0; k < n; k++) {
+        if (hexify::cell_id_is_na(cell_id[k])) {
+            out[k] = hexify::cell_id_na(0);
+            continue;
+        }
         uint64_t idx = frame_cell_index(f, cell_id[k]);
 
         std::vector<int64_t> neighbor_ids;
@@ -2710,7 +2750,7 @@ Rcpp::List cpp_get_neighbors_isea_lonlat(NumericVector icosa, Rcpp::NumericVecto
 // Perimeter of each cell, on the unit sphere, its walls followed to within
 // 'tolerance' (face_piece_sphere). With 'walls', also one row per wall: the
 // cell (position in 'cell_id', from 1), the neighbour across it, and its
-// WallMeasure.
+// WallMeasure. An NA cell ID has an NA perimeter and no wall rows.
 // [[Rcpp::export]]
 List cpp_cell_walls(NumericVector icosa, NumericVector cell_id, int resolution,
                     int aperture, IntegerVector ap_seq, double tolerance, bool walls) {
@@ -2733,6 +2773,10 @@ List cpp_cell_walls(NumericVector icosa, NumericVector cell_id, int resolution,
     std::vector<std::pair<int, int>> pairs;
 
     for (R_xlen_t k = 0; k < n; k++) {
+        if (g.cells[k].missing) {
+            perimeter[k] = NA_REAL;
+            continue;
+        }
         cell_walls_sphere(g, g.cells[k], tolerance, edges, pieces, lines, frames);
         shapes.clear();
         double p = 0.0;
@@ -2856,10 +2900,11 @@ DataFrame cpp_cell_to_plane(NumericVector icosa, NumericVector cell_id, int reso
     hexify::require_cell_ids(cell_id);
     QuadFrame f = quad_frame(resolution, aperture, {});
     R_xlen_t n = cell_id.size();
-    NumericVector out_px(n);
-    NumericVector out_py(n);
+    NumericVector out_px(n, NA_REAL);
+    NumericVector out_py(n, NA_REAL);
 
     for (R_xlen_t k = 0; k < n; k++) {
+        if (hexify::cell_id_is_na(cell_id[k])) continue;
         int quad;
         long long i, j;
         frame_decode(f, cell_id[k], quad, i, j);

@@ -148,14 +148,16 @@ get_neighbors <- function(cell_id, grid, k = 1L, include_self = FALSE,
   if (k == 1L && !distances) {
     result <- get_k1(cell_id)
     if (include_self) {
-      result <- lapply(seq_along(result), function(i) c(cell_id[i], result[[i]]))
+      result <- lapply(seq_along(result), function(i) {
+        if (is.na(cell_id[i])) result[[i]] else c(cell_id[i], result[[i]])
+      })
     }
     return(result)
   }
 
   lapply(seq_along(cell_id), function(i) {
     rings <- isea_rings(cell_id[i], grid, k)
-    keep <- include_self | rings$ring_distance > 0L
+    keep <- !is.na(cell_id[i]) & (include_self | rings$ring_distance > 0L)
     if (distances) {
       data.frame(cell_id = rings$cell_id[keep],
                  ring_distance = rings$ring_distance[keep])

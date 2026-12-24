@@ -20,7 +20,8 @@ resolution that overlaps the cell, not only the one holding its centre.}
 \value{
 Parent cell IDs, of the type the grid's cell IDs have. With
 \code{overlapping = TRUE}, a list with one vector per input cell, the
-parent holding the cell's centre first.
+parent holding the cell's centre first. An \code{NA} cell ID has an
+\code{NA} parent.
 }
 \description{
 Returns the parent cell at a coarser resolution.

@@ -29,7 +29,7 @@ into a 64-bit integer as integer64.}
 }
 \value{
 Character vector of hierarchical index strings, or the form
-\code{form} names
+\code{form} names; \code{NA} for an \code{NA} cell ID
 }
 \description{
 Advanced function for working with hierarchical index strings.

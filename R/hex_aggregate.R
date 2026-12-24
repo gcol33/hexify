@@ -153,6 +153,8 @@ hex_aggregate <- function(cell_id, value, grid, levels = 1L,
   rule <- match.arg(rule)
   measure <- match.arg(measure)
   cell_id <- if (is_h3_grid(g)) as.character(cell_id) else as_cell_id(cell_id)
+  # A value at no cell has no coarser cell to go to
+  if (anyNA(cell_id)) stop("cell_id must not contain NA", call. = FALSE)
   if (anyDuplicated(cell_id)) stop("cell_id must list each cell once", call. = FALSE)
   if (length(levels) != 1L || is.na(levels) || levels < 1 || levels != round(levels) ||
       levels > g@resolution) {
