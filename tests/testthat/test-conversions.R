@@ -828,3 +828,39 @@ test_that("hexify_roundtrip_test error is reasonable", {
   expect_true(result$error < 50)
 })
 
+
+test_that("coordinate vectors read in step must have the same length", {
+  expect_error(hexify_quad_ij_to_cell(c(1, 1, 1), c(1, 2, 3), 1, 4, 3),
+               "same length")
+  expect_error(hexify_quad_ij_to_icosa_tri(c(1, 1, 1), c(1, 2, 3), 1, 4, 3),
+               "same length")
+  expect_error(hexify_quad_xy_to_cell(c(1, 1, 1), c(0.1, 0.2, 0.3), 0.1, 4, 3),
+               "same length")
+  expect_error(hexify_icosa_tri_to_plane(c(1, 1, 1), c(0.1, 0.2, 0.3), 0.1),
+               "same length")
+
+  # The compiled entry points refuse it themselves
+  expect_error(
+    cpp_quad_ij_to_cell(numeric(0), c(1L, 1L, 1L), c(1, 2, 3), 1, 4L, 3L,
+                        integer(0)),
+    "same length"
+  )
+  expect_error(
+    cpp_quad_xy_to_cell(numeric(0), c(1L, 1L, 1L), c(0.1, 0.2, 0.3), 0.1, 4L, 3L),
+    "same length"
+  )
+  expect_error(
+    cpp_quad_ij_to_icosa_tri(numeric(0), c(1L, 1L, 1L), c(1, 2, 3), 1, 4L, 3L),
+    "same length"
+  )
+  expect_error(
+    cpp_icosa_tri_to_plane(numeric(0), c(1L, 1L, 1L), c(0.1, 0.2, 0.3), 0.1),
+    "same length"
+  )
+
+  expect_equal(
+    hexify_quad_ij_to_cell(c(1, 1, 1), c(1, 2, 3), c(1, 1, 1), 4, 3),
+    c(hexify_quad_ij_to_cell(1, 1, 1, 4, 3), hexify_quad_ij_to_cell(1, 2, 1, 4, 3),
+      hexify_quad_ij_to_cell(1, 3, 1, 4, 3))
+  )
+})

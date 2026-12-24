@@ -302,6 +302,7 @@ hexify_lonlat_to_quad_ij <- function(lon, lat, resolution, aperture = 3L) {
 #' print(cell_id)
 hexify_quad_ij_to_cell <- function(quad, i, j, resolution, aperture = 3L) {
 
+  validate_same_length(list(quad = quad, i = i, j = j), "hexify_quad_ij_to_cell")
   validate_aperture(aperture)
   validate_resolution(resolution)
 
@@ -598,6 +599,8 @@ hexify_cell_to_icosa_tri <- function(cell_id, resolution, aperture = 3L) {
 #' print(result)
 hexify_quad_ij_to_icosa_tri <- function(quad, i, j, resolution, aperture = 3L) {
 
+  validate_same_length(list(quad = quad, i = i, j = j),
+                       "hexify_quad_ij_to_icosa_tri")
   validate_aperture(aperture)
   validate_resolution(resolution)
 
@@ -692,6 +695,8 @@ hexify_cell_to_quad_xy <- function(cell_id, resolution, aperture = 3L) {
 hexify_quad_xy_to_cell <- function(quad, quad_x, quad_y, resolution,
                                    aperture = 3L) {
 
+  validate_same_length(list(quad = quad, quad_x = quad_x, quad_y = quad_y),
+                       "hexify_quad_xy_to_cell")
   validate_aperture(aperture)
   validate_resolution(resolution)
 
@@ -769,6 +774,10 @@ hexify_icosa_tri_to_plane <- function(icosa_triangle_face,
                                        icosa_triangle_y,
                                        polyhedron = c("icosahedron", "octahedron",
                                                       "tetrahedron")) {
+  validate_same_length(list(icosa_triangle_face = icosa_triangle_face,
+                            icosa_triangle_x = icosa_triangle_x,
+                            icosa_triangle_y = icosa_triangle_y),
+                       "hexify_icosa_tri_to_plane")
   cpp_icosa_tri_to_plane(
     icosa = projection_icosa("isea", match.arg(polyhedron)),
     icosa_triangle_face = as.integer(icosa_triangle_face),

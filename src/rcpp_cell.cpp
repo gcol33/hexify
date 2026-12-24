@@ -632,6 +632,9 @@ NumericVector cpp_quad_ij_to_cell(NumericVector icosa, IntegerVector quad, Numer
     activate_grid(icosa);
     QuadFrame f = grid_frame(resolution, aperture, ap_seq);
     R_xlen_t n = quad.size();
+    if (i.size() != n || j.size() != n) {
+        stop("quad, i and j must have the same length");
+    }
     NumericVector result = hexify::cell_id_na(n);
 
     for (R_xlen_t k = 0; k < n; k++) {
@@ -1009,6 +1012,9 @@ NumericVector cpp_quad_xy_to_cell(NumericVector icosa, IntegerVector quad, Numer
     activate_grid(icosa);
     QuadFrame f = quad_frame(resolution, aperture, {});
     R_xlen_t n = quad.size();
+    if (quad_x.size() != n || quad_y.size() != n) {
+        stop("quad, quad_x and quad_y must have the same length");
+    }
     NumericVector result = hexify::cell_id_na(n);
 
     for (R_xlen_t k = 0; k < n; k++) {
@@ -1128,6 +1134,9 @@ DataFrame cpp_quad_ij_to_icosa_tri(NumericVector icosa, IntegerVector quad, Nume
     }
 
     int n = quad.size();
+    if (i.size() != n || j.size() != n) {
+        stop("quad, i and j must have the same length");
+    }
     IntegerVector out_face(n);
     NumericVector out_tx(n);
     NumericVector out_ty(n);
@@ -2816,6 +2825,10 @@ DataFrame cpp_icosa_tri_to_plane(NumericVector icosa, IntegerVector icosa_triang
                                   NumericVector icosa_triangle_y) {
     activate_icosa(icosa);
     int n = icosa_triangle_face.size();
+    if (icosa_triangle_x.size() != n || icosa_triangle_y.size() != n) {
+        stop("icosa_triangle_face, icosa_triangle_x and icosa_triangle_y "
+             "must have the same length");
+    }
     NumericVector out_px(n);
     NumericVector out_py(n);
 
