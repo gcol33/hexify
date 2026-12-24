@@ -105,3 +105,21 @@ test_that("an index naming no cell is refused by name", {
                "name no cell of the grid")
   expect_error(hex_compact("1", grid), "shorter than that")
 })
+
+test_that("an empty set of cells compacts and uncompacts to an empty set", {
+  isea <- hex_grid(resolution = 4, aperture = 3)
+  h3 <- suppressMessages(hex_grid(resolution = 3, type = "h3"))
+
+  expect_identical(hex_compact(character(0), isea), character(0))
+  expect_identical(hex_uncompact(character(0), isea, 4L), character(0))
+  expect_identical(hex_compact(character(0), h3), character(0))
+  expect_identical(hex_uncompact(character(0), h3, 4L), character(0))
+})
+
+test_that("a missing ISEA index is named as such", {
+  grid <- hex_grid(resolution = 4, aperture = 3)
+  ids <- c(NA, cell_to_index(5, grid))
+
+  expect_error(hex_compact(ids, grid), "must not contain NA")
+  expect_error(hex_uncompact(ids, grid, 5L), "must not contain NA")
+})

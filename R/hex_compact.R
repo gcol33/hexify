@@ -33,6 +33,9 @@ isea_index_cells <- function(indices, g) {
 #' @return The cells the indices name
 #' @noRd
 check_isea_indices <- function(indices, g, what) {
+  if (anyNA(indices)) {
+    stop(what, "(): cell_ids must not contain NA", call. = FALSE)
+  }
   resolutions <- index_resolution(indices, g)
   if (any(resolutions < 0L)) {
     stop(what, "(): ", "index strings carry a two-character quad and one digit ",
@@ -144,6 +147,7 @@ hex_compact <- function(cell_ids, grid) {
   }
 
   ids <- unique(as.character(cell_ids))
+  if (length(ids) == 0L) return(character(0))
   check_isea_indices(ids, g, "hex_compact")
 
   # Levels are taken from the finest up: each level's full sibling sets become
@@ -251,6 +255,7 @@ hex_uncompact <- function(cell_ids, grid, target_resolution) {
   target_resolution <- as.integer(target_resolution)
 
   if (is_h3_grid(g)) {
+    if (length(cell_ids) == 0L) return(character(0))
     return(cpp_h3_uncompactCells(as.character(cell_ids), target_resolution))
   }
 
