@@ -874,6 +874,7 @@ NumericVector cpp_lonlat_to_cell(NumericVector icosa,
     activate_grid(icosa);
     QuadFrame f = grid_frame(resolution, aperture, ap_seq);
     R_xlen_t n = lon.size();
+    if (lat.size() != n) stop("lon and lat must have the same length");
     NumericVector result = hexify::cell_id_na(n);
 
     for (R_xlen_t k = 0; k < n; k++) {

@@ -846,7 +846,7 @@ setMethod("as.data.frame", "HexData", function(x, row.names = NULL,
   df$cell_cen_lon <- x@cell_center[, "lon"]
   df$cell_cen_lat <- x@cell_center[, "lat"]
   df$cell_area_km2 <- unname(cell_area(grid = x))
-  df$cell_diag_km <- x@grid@diagonal_km
+  df$cell_diag_km <- rep(x@grid@diagonal_km, nrow(df))
 
   if (!is.null(row.names)) {
     rownames(df) <- row.names

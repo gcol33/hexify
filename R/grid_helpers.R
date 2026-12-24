@@ -294,6 +294,7 @@ isea_cells_to_sfc <- function(cell_id, resolution, aperture, icosa, crs = 4326,
 #' cells <- lonlat_to_cell(lon = 5, lat = 48, grid = result)
 lonlat_to_cell <- function(lon, lat, grid) {
   g <- extract_grid(grid)
+  validate_same_length(list(lon = lon, lat = lat), "lonlat_to_cell")
 
   if (is_h3_grid(g)) {
     return(cpp_h3_latLngToCell(as.numeric(lon), as.numeric(lat), g@resolution))
@@ -541,10 +542,19 @@ grid_rect <- function(bbox, grid) {
     return(cell_to_sf(cell_ids, g))
   }
 
-  minlon <- bbox[1]
-  minlat <- bbox[2]
-  maxlon <- bbox[3]
-  maxlat <- bbox[4]
+  if (!is.numeric(bbox) || length(bbox) != 4L || !all(is.finite(bbox))) {
+    stop("bbox must be c(xmin, ymin, xmax, ymax), four finite numbers",
+         call. = FALSE)
+  }
+  minlon <- bbox[[1]]
+  minlat <- bbox[[2]]
+  maxlon <- bbox[[3]]
+  maxlat <- bbox[[4]]
+  if (minlon > maxlon || minlat > maxlat) {
+    stop("bbox must be c(xmin, ymin, xmax, ymax) with xmin <= xmax and ",
+         "ymin <= ymax; got c(", paste(format(bbox), collapse = ", "), ")",
+         call. = FALSE)
+  }
 
   # Seed with the cells of a point lattice over the box, far edges included
   spacing_deg <- hex_spacing_km(g@area_km2) / km_per_degree(grid_radius_km(g)) * 0.8

@@ -186,3 +186,48 @@ test_that("resolution 0 produces 12 cells", {
                  info = sprintf("res 0 cell count, ap %d", ap))
   }
 })
+
+# =============================================================================
+# MISMATCHED AND EMPTY INPUT
+# =============================================================================
+
+test_that("lonlat_to_cell refuses longitudes and latitudes of different length", {
+  isea <- hex_grid(resolution = 4, aperture = 3)
+  h3 <- suppressMessages(hex_grid(resolution = 3, type = "h3"))
+
+  for (g in list(isea, h3)) {
+    expect_error(lonlat_to_cell(c(10, 11, 12), 50, g), "same length")
+    expect_error(lonlat_to_cell(c(10, 11, 12), c(50, 51), g), "same length")
+    expect_error(lonlat_to_cell(10, c(50, 51), g), "same length")
+  }
+  expect_error(
+    cpp_lonlat_to_cell(numeric(0), c(10, 11, 12), 50, 4L, 3L, integer(0)),
+    "same length"
+  )
+})
+
+test_that("a HexData object without rows converts and summarizes", {
+  g <- hex_grid(resolution = 4, aperture = 3)
+  hd <- hexify(data.frame(lon = 10, lat = 50, v = 1), grid = g)
+  empty <- hd[0, ]
+
+  df <- as.data.frame(empty)
+  expect_equal(nrow(df), 0L)
+  expect_named(df, names(as.data.frame(hd)))
+
+  counts <- hex_summarize(empty)
+  expect_equal(nrow(counts), 0L)
+  expect_named(counts, names(hex_summarize(hd)))
+})
+
+test_that("hexify names the geometry it needs when sf data is not points", {
+  g <- hex_grid(resolution = 4, aperture = 3)
+  expect_error(hexify(cell_to_sf(5, g), grid = g), "POINT geometry")
+})
+
+test_that("grid_rect names a box whose corners are out of order", {
+  g <- hex_grid(resolution = 4, aperture = 3)
+  expect_error(grid_rect(c(10, 40, 0, 50), g), "xmin <= xmax")
+  expect_error(grid_rect(c(0, 50, 10, 40), g), "ymin <= ymax")
+  expect_error(grid_rect(c(0, 40, 10), g), "four finite numbers")
+})

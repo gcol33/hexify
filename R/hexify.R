@@ -152,6 +152,11 @@ hexify <- function(data,
     coords_sf <- geometry_in_crs(data, grid_crs(hex_grid_obj), "hexify",
                                  "the data", "grid")
 
+    if (!all(sf::st_geometry_type(coords_sf) == "POINT")) {
+      stop("hexify(): sf data must have POINT geometry, one point per row; ",
+           "reduce other geometries to points first, e.g. with ",
+           "sf::st_centroid() or sf::st_cast()", call. = FALSE)
+    }
     coords <- sf::st_coordinates(coords_sf)
     lon_vec <- coords[, 1]
     lat_vec <- coords[, 2]
