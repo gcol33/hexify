@@ -33,6 +33,9 @@
   `hex_distance()` no distances.
 * `hexify()` names the cause when sf data holds anything but one point per
   row.
+* `hex_globe_png(renderer = "chrome")` launches Chrome again, up to three
+  times, when it does not answer, closes the one that did not, and waits
+  `timeout` seconds for each answer instead of 10.
 
 # hexify 0.9.2
 

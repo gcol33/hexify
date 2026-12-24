@@ -565,6 +565,46 @@ test_that("hex_globe_png through wgpu saves the view as a PNG of the asked size"
   expect_equal(alpha[c(201, 3), c(151, 3)][c(1, 4)], c(255, 0))
 })
 
+# Chrome stands in as a counter: launches in `silent` never answer.
+fake_chrome <- function(silent, env = parent.frame()) {
+  log <- new.env()
+  log$launched <- log$closed <- 0
+  session <- list(
+    Emulation = list(setDeviceMetricsOverride = function(...) NULL),
+    Page = list(navigate = function(url) NULL),
+    Runtime = list(evaluate = function(js, ...) list(result = list(value = "drawn")))
+  )
+  close <- function(...) log$closed <- log$closed + 1
+  testthat::local_mocked_bindings(
+    Chrome = list(new = function(args) {
+      log$launched <- log$launched + 1
+      list(close = close)
+    }),
+    Chromote = list(new = function(browser) {
+      if (log$launched %in% silent) stop("timed out waiting for Chrome")
+      as.environment(list(new_session = function(...) session, close = close))
+    }),
+    .package = "chromote", .env = env
+  )
+  log
+}
+
+test_that("a Chrome that does not answer is closed and another launched", {
+  skip_if_not_installed("htmlwidgets")
+  skip_if_not_installed("chromote")
+  globe <- hex_globe(hex_grid(resolution = 1, aperture = 3), land = FALSE)
+  ran <- function(session, read) "ran"
+
+  log <- fake_chrome(silent = 1:2)
+  expect_equal(hexify:::globe_in_chrome(globe, 64, 64, 1, 5, ran), "ran")
+  expect_equal(c(log$launched, log$closed), c(3, 3))
+
+  log <- fake_chrome(silent = 1:3)
+  expect_error(hexify:::globe_in_chrome(globe, 64, 64, 1, 5, ran),
+               "did not answer in 3 launches: timed out waiting for Chrome")
+  expect_equal(c(log$launched, log$closed), c(3, 3))
+})
+
 # The two renderers draw one widget with one shader; what is left between
 # them is the graphics cards' rasterisation and anti-aliasing of edges.
 test_that("wgpu and Chrome draw the same pixels", {

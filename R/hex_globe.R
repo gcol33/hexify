@@ -580,10 +580,11 @@ le32 <- function(x, type) {
 
 #' Open a globe in headless Chrome, with its GPU, wait until it is drawn and
 #' call `f(session, read)`, where `read(js)` evaluates JavaScript in the page
-#' (awaiting a promise) and returns its value. A browser whose WebGPU finds
-#' no graphics adapter is closed and another launched, up to `launches` in
-#' all: on machines with two GPUs Chrome's GPU process sometimes starts
-#' without one.
+#' (awaiting a promise) and returns its value. A browser that does not answer
+#' within `timeout` seconds, or whose WebGPU finds no graphics adapter, is
+#' closed and another launched, up to `launches` in all: Chrome sometimes
+#' starts without serving its debugging port, and on machines with two GPUs
+#' its GPU process sometimes starts without one.
 #' @noRd
 globe_in_chrome <- function(widget, width, height, scale, timeout, f,
                             launches = 3) {
@@ -599,33 +600,55 @@ globe_in_chrome <- function(widget, width, height, scale, timeout, f,
   args <- c(setdiff(chromote::default_chrome_args(), "--disable-gpu"),
             "--enable-unsafe-webgpu")
   for (launch in seq_len(launches)) {
-    browser <- chromote::Chromote$new(browser = chromote::Chrome$new(args = args))
-    page <- tryCatch(globe_page(browser, url, width, height, scale, timeout),
+    opened <- tryCatch(chrome_page(args, url, width, height, scale, timeout),
+                       error = function(e) conditionMessage(e))
+    if (is.character(opened)) {
+      if (launch < launches) next
+      stop("Chrome did not answer in ", launches, " launches: ", opened,
+           call. = FALSE)
+    }
+    page <- tryCatch(globe_page(opened$session, timeout),
                      error = function(e) {
-                       browser$close()
+                       opened$browser$close()
                        stop(e)
                      })
     if (page$state != "no-adapter" || launch == launches) break
-    browser$close()
+    opened$browser$close()
   }
-  on.exit(browser$close(), add = TRUE)
+  on.exit(opened$browser$close(), add = TRUE)
   if (page$state != "drawn") {
     stop("the globe could not be drawn: ", page$message, call. = FALSE)
   }
   f(page$session, page$read)
 }
 
-#' Load the page at `url` in a new session of `browser` and wait until the
-#' globe is drawn. `state` is "drawn", "no-adapter" or "failed", with the
+#' Launch Chrome and load the page at `url`, giving Chrome `timeout` seconds
+#' to answer each step. A browser that fails on the way is closed.
+#' @return List of the `browser` and the page's `session`
+#' @noRd
+chrome_page <- function(args, url, width, height, scale, timeout) {
+  old <- options(chromote.timeout = timeout, timeout = max(1, ceiling(timeout)))
+  on.exit(options(old))
+  chrome <- chromote::Chrome$new(args = args)
+  tryCatch({
+    browser <- chromote::Chromote$new(browser = chrome)
+    browser$default_timeout <- timeout
+    session <- browser$new_session(width = width, height = height)
+    session$Emulation$setDeviceMetricsOverride(
+      width = width, height = height, deviceScaleFactor = scale, mobile = FALSE
+    )
+    session$Page$navigate(url)
+    list(browser = browser, session = session)
+  }, error = function(e) {
+    chrome$close(wait = TRUE)
+    stop(e)
+  })
+}
+
+#' Wait until the globe of the page in `session` is drawn. `state` is "drawn", "no-adapter" or "failed", with the
 #' widget's `message` when it is not drawn.
 #' @noRd
-globe_page <- function(browser, url, width, height, scale, timeout) {
-  session <- browser$new_session(width = width, height = height)
-  session$Emulation$setDeviceMetricsOverride(
-    width = width, height = height, deviceScaleFactor = scale, mobile = FALSE
-  )
-  session$Page$navigate(url)
-
+globe_page <- function(session, timeout) {
   read <- function(js) {
     r <- session$Runtime$evaluate(js, awaitPromise = TRUE, returnByValue = TRUE,
                                   timeout_ = timeout)
