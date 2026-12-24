@@ -511,10 +511,17 @@ cell_to_sf <- function(cell_id = NULL, grid, wrap_dateline = TRUE,
 #' All cells that overlap the bounding box are included (not just cells whose
 #' center falls inside), ensuring full spatial coverage on both backends.
 #'
-#' @param bbox Bounding box as c(xmin, ymin, xmax, ymax), or an sf/sfc object
+#' @param bbox Bounding box as c(xmin, ymin, xmax, ymax) in degrees, or an
+#'   sf, sfc or bbox object, whose bounding box is read in the grid's CRS
 #' @param grid A HexGridInfo object specifying the grid parameters
 #'
 #' @return sf object with hexagon polygons
+#'
+#' @details
+#' A box with \code{xmin > xmax} runs east from \code{xmin} across the
+#' antimeridian to \code{xmax}, as in GeoJSON (RFC 7946, section 5.2):
+#' \code{c(170, -20, -170, 0)} is 20 degrees wide. Longitudes past 180 name the
+#' same box, \code{c(170, -20, 190, 0)}.
 #'
 #' @seealso \code{\link{grid_global}} for global grids
 #'
@@ -523,6 +530,9 @@ cell_to_sf <- function(cell_id = NULL, grid, wrap_dateline = TRUE,
 #' grid <- hex_grid(area_km2 = 5000)
 #' europe <- grid_rect(c(-10, 35, 30, 60), grid)
 #' plot(europe)
+#'
+#' # Across the antimeridian
+#' fiji <- grid_rect(c(175, -22, -177, -14), grid)
 grid_rect <- function(bbox, grid) {
   if (!requireNamespace("sf", quietly = TRUE)) {
     stop("Package 'sf' is required")
@@ -530,51 +540,113 @@ grid_rect <- function(bbox, grid) {
 
   g <- extract_grid(grid)
 
-  # Handle sf/sfc bbox input
   if (inherits(bbox, c("sf", "sfc", "bbox"))) {
+    bbox <- geometry_in_crs(bbox, grid_crs(g), "grid_rect", "the box", "grid")
     bbox <- as.numeric(sf::st_bbox(bbox))
   }
 
-  # H3 path: fill bbox with cells using native C backend
+  # H3 path: fill the box with cells using native C backend
   if (is_h3_grid(g)) {
-    bbox_coords <- matrix(c(
-      bbox[1], bbox[2],
-      bbox[3], bbox[2],
-      bbox[3], bbox[4],
-      bbox[1], bbox[4],
-      bbox[1], bbox[2]
-    ), ncol = 2, byrow = TRUE)
-    cell_ids <- cpp_h3_polygonToCells(bbox_coords, g@resolution)
+    rings <- lapply(lonlat_boxes(bbox, H3_MAX_LON_SPAN), box_ring)
+    cell_ids <- unique(unlist(lapply(rings, cpp_h3_polygonToCells,
+                                     resolution = g@resolution)))
     if (length(cell_ids) == 0) {
       stop("No H3 cells found in the specified bounding box at resolution ", g@resolution)
     }
     return(cell_to_sf(cell_ids, g))
   }
 
+  # Seed with the cells of a point lattice over the box, far edges included
+  spacing_deg <- hex_spacing_km(g@area_km2) / km_per_degree(grid_radius_km(g)) * 0.8
+  boxes <- lonlat_boxes(bbox)
+  grid_pts <- do.call(rbind, lapply(boxes, function(b) {
+    expand.grid(lon = unique(c(seq(b[1], b[3], by = spacing_deg), b[3])),
+                lat = unique(c(seq(b[2], b[4], by = spacing_deg), b[4])))
+  }))
+  seeds <- unique(lonlat_to_cell(grid_pts$lon, grid_pts$lat, g))
+
+  cell_to_sf(isea_cells_meeting_boxes(seeds, boxes, g), g)
+}
+
+# H3 reads a polygon spanning more longitude than this as the one going the
+# other way round, across the antimeridian.
+H3_MAX_LON_SPAN <- 180
+
+#' Lon/lat boxes within -180..180 covering a bounding box
+#'
+#' A box crossing the antimeridian, given with xmin > xmax or with longitudes
+#' past +/-180, is cut there, and a box wider than `max_width` degrees into
+#' equal parts that are not.
+#'
+#' @param bbox c(xmin, ymin, xmax, ymax)
+#' @param max_width Largest width of a part, in degrees
+#' @return List of c(xmin, ymin, xmax, ymax), xmin <= xmax
+#' @noRd
+lonlat_boxes <- function(bbox, max_width = 360) {
   if (!is.numeric(bbox) || length(bbox) != 4L || !all(is.finite(bbox))) {
     stop("bbox must be c(xmin, ymin, xmax, ymax), four finite numbers",
          call. = FALSE)
   }
-  minlon <- bbox[[1]]
-  minlat <- bbox[[2]]
-  maxlon <- bbox[[3]]
-  maxlat <- bbox[[4]]
-  if (minlon > maxlon || minlat > maxlat) {
-    stop("bbox must be c(xmin, ymin, xmax, ymax) with xmin <= xmax and ",
-         "ymin <= ymax; got c(", paste(format(bbox), collapse = ", "), ")",
+  bbox <- as.numeric(bbox)
+  lat <- bbox[c(2, 4)]
+  if (lat[1] > lat[2] || lat[1] > 90 || lat[2] < -90) {
+    stop("bbox must be c(xmin, ymin, xmax, ymax) with ymin <= ymax, latitudes ",
+         "in -90..90; got c(", paste(format(bbox), collapse = ", "), ")",
          call. = FALSE)
   }
+  lat <- pmin(pmax(lat, -90), 90)
 
-  # Seed with the cells of a point lattice over the box, far edges included
-  spacing_deg <- hex_spacing_km(g@area_km2) / km_per_degree(grid_radius_km(g)) * 0.8
+  lon <- bbox[c(1, 3)]
+  spans <- if (lon[2] - lon[1] >= 360) {
+    list(c(-180, 180))
+  } else {
+    outside <- abs(lon) > 180
+    lon[outside] <- (lon[outside] + 180) %% 360 - 180
+    if (lon[1] <= lon[2]) list(lon) else list(c(lon[1], 180), c(-180, lon[2]))
+  }
 
-  lons <- unique(c(seq(minlon, maxlon, by = spacing_deg), maxlon))
-  lats <- unique(c(seq(minlat, maxlat, by = spacing_deg), maxlat))
-  grid_pts <- expand.grid(lon = lons, lat = lats)
-  seeds <- unique(lonlat_to_cell(grid_pts$lon, grid_pts$lat, g))
+  cuts <- lapply(spans, function(s) {
+    n <- max(1, ceiling((s[2] - s[1]) / max_width))
+    at <- seq(s[1], s[2], length.out = n + 1)
+    lapply(seq_len(n), function(k) c(at[k], lat[1], at[k + 1], lat[2]))
+  })
+  unlist(cuts, recursive = FALSE)
+}
 
-  cell_ids <- isea_cells_meeting_box(seeds, c(minlon, minlat, maxlon, maxlat), g)
-  cell_to_sf(cell_ids, g)
+#' Closed ring of a box's corners
+#' @param box c(xmin, ymin, xmax, ymax)
+#' @return Matrix of lon, lat, five rows
+#' @noRd
+box_ring <- function(box) {
+  cbind(box[c(1, 3, 3, 1, 1)], box[c(2, 2, 4, 4, 2)])
+}
+
+#' H3 cells overlapping polygons
+#'
+#' @param geom sfc of valid polygons in lon/lat, longitudes in -180..180
+#' @param resolution H3 resolution
+#' @return Character vector of H3 cell indices, without duplicates
+#' @noRd
+h3_cells_of_polygons <- function(geom, resolution) {
+  parts <- lapply(seq_along(geom), function(k) {
+    box <- sf::st_bbox(geom[k])
+    if (box[["xmax"]] - box[["xmin"]] <= H3_MAX_LON_SPAN) return(geom[k])
+    strips <- sf::st_sfc(lapply(lonlat_boxes(box, H3_MAX_LON_SPAN), function(b) {
+      sf::st_polygon(list(box_ring(b)))
+    }), crs = sf::st_crs(geom))
+    sf_planar(sf::st_collection_extract(sf::st_intersection(geom[k], strips),
+                                        "POLYGON"))
+  })
+  # Through MULTIPOLYGON, since a cast of mixed polygons and multipolygons
+  # keeps the first part of each multipolygon only
+  rings <- unlist(lapply(parts, function(p) {
+    lapply(sf::st_cast(sf::st_cast(p, "MULTIPOLYGON"), "POLYGON"), unclass)
+  }), recursive = FALSE)
+  cells <- lapply(rings, function(r) {
+    cpp_h3_polygonToCells(r[[1]], resolution,
+                          holes = if (length(r) > 1) r[-1] else NULL)
+  })
+  unique(as.character(unlist(cells)))
 }
 
 #' Switch sf's spherical geometry (s2) on or off until the calling function
@@ -596,22 +668,21 @@ sf_planar <- function(expr) {
   suppressMessages(suppressWarnings(expr))
 }
 
-#' Close a set of ISEA cells over the cells meeting a lon/lat box
+#' Close a set of ISEA cells over the cells meeting lon/lat boxes
 #'
 #' The cells whose polygon meets a rectangle form one edge-connected set, so
 #' growing from any member through neighbours that meet the box reaches all of
 #' them, independent of how the seeds were sampled.
 #'
-#' @param seeds Cell IDs known to meet the box
-#' @param bbox c(xmin, ymin, xmax, ymax)
+#' @param seeds Cell IDs known to meet the boxes, at least one per box
+#' @param boxes List of c(xmin, ymin, xmax, ymax), as of lonlat_boxes()
 #' @param g HexGridInfo object
 #' @return integer64 vector of cell IDs
 #' @noRd
-isea_cells_meeting_box <- function(seeds, bbox, g) {
+isea_cells_meeting_boxes <- function(seeds, boxes, g) {
   local_s2(FALSE)
-  box <- sf::st_as_sfc(sf::st_bbox(
-    c(xmin = bbox[1], ymin = bbox[2], xmax = bbox[3], ymax = bbox[4]),
-    crs = grid_crs(g)))
+  box <- sf::st_sfc(lapply(boxes, function(b) sf::st_polygon(list(box_ring(b)))),
+                    crs = grid_crs(g))
 
   members <- seeds
   tested <- seeds
@@ -777,17 +848,7 @@ grid_clip <- function(boundary, grid, crop = TRUE) {
     }
     boundary_geom <- sf_planar(sf::st_make_valid(boundary_geom))
 
-    # Extract polygon rings for cpp_h3_polygonToCells
-    polys <- sf::st_cast(boundary_geom, "POLYGON")
-    all_cells <- character(0)
-    for (p in polys) {
-      rings <- unclass(p)
-      outer_ring <- rings[[1]]
-      hole_rings <- if (length(rings) > 1) rings[-1] else NULL
-      pcells <- cpp_h3_polygonToCells(outer_ring, g@resolution, holes = hole_rings)
-      all_cells <- c(all_cells, pcells)
-    }
-    cell_ids <- unique(all_cells)
+    cell_ids <- h3_cells_of_polygons(boundary_geom, g@resolution)
     hex_sf <- cell_to_sf(cell_ids, g)
 
     if (crop) {

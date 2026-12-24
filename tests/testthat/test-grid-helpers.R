@@ -222,6 +222,73 @@ test_that("grid_rect returns every ISEA cell meeting the box", {
   }
 })
 
+# Every cell of a grid coarse enough to list, met or not by a lattice of
+# points over longitudes `lon` (a list of spans) and latitudes `lat`.
+cells_under_lattice <- function(lon, lat, g) {
+  lons <- unlist(lapply(lon, function(s) seq(s[1], s[2], by = 0.5)))
+  pts <- expand.grid(lon = lons, lat = seq(lat[1], lat[2], by = 0.5))
+  unique(lonlat_to_cell(pts$lon, pts$lat, g))
+}
+
+box_grids <- function() {
+  list(hex_grid(resolution = 5, aperture = 3), hex_grid(resolution = 3, aperture = 9),
+       suppressMessages(hex_grid(resolution = 1, type = "h3")))
+}
+
+test_that("grid_rect covers a box across the antimeridian", {
+  skip_on_cran()
+  for (g in box_grids()) {
+    got <- grid_rect(c(170, -21, -170, -2), g)
+    ref <- cells_under_lattice(list(c(170, 180), c(-180, -170)), c(-21, -2), g)
+    expect_length(setdiff(as.character(ref), as.character(got$cell_id)), 0L)
+    expect_false(anyDuplicated(got$cell_id) > 0L)
+    # Cells of the 340 degrees outside the box are not in it
+    outside <- cells_under_lattice(list(c(-150, 150)), c(-21, -2), g)
+    expect_length(intersect(as.character(outside), as.character(got$cell_id)), 0L)
+
+    expect_setequal(as.character(grid_rect(c(170, -21, 190, -2), g)$cell_id),
+                    as.character(got$cell_id))
+    expect_setequal(as.character(grid_rect(c(-190, -21, -170, -2), g)$cell_id),
+                    as.character(got$cell_id))
+  }
+})
+
+test_that("grid_rect covers boxes wider than half the globe", {
+  skip_on_cran()
+  for (g in box_grids()) {
+    n <- as.numeric(n_cells(g))
+    expect_equal(nrow(grid_rect(c(-180, -90, 180, 90), g)), n)
+    expect_equal(nrow(grid_rect(c(0, -90, 360, 90), g)), n)
+    got <- grid_rect(c(-101, 3, 101, 41), g)
+    ref <- cells_under_lattice(list(c(-101, 101)), c(3, 41), g)
+    expect_length(setdiff(as.character(ref), as.character(got$cell_id)), 0L)
+    outside <- cells_under_lattice(list(c(130, 180), c(-180, -130)), c(3, 41), g)
+    expect_length(intersect(as.character(outside), as.character(got$cell_id)), 0L)
+  }
+})
+
+test_that("grid_rect reads an sf box in the grid's CRS", {
+  skip_on_cran()
+  g <- hex_grid(resolution = 6, aperture = 3)
+  box <- sf::st_as_sfc(sf::st_bbox(c(xmin = 10, ymin = 46, xmax = 17, ymax = 49),
+                                   crs = 4326))
+  expect_setequal(as.character(grid_rect(sf::st_transform(box, 3035), g)$cell_id),
+                  as.character(grid_rect(c(10, 46, 17, 49), g)$cell_id))
+})
+
+test_that("grid_clip covers an H3 boundary wider than half the globe", {
+  skip_on_cran()
+  g <- suppressMessages(hex_grid(resolution = 1, type = "h3"))
+  ring <- function(x0, y0, x1, y1) cbind(c(x0, x1, x1, x0, x0), c(y0, y0, y1, y1, y0))
+  belt <- sf::st_sfc(sf::st_polygon(list(ring(-101, -41, 101, 41),
+                                         ring(-60, -25, 60, 25)[5:1, ])), crs = 4326)
+  got <- grid_clip(belt, g, crop = FALSE)$cell_id
+  expect_length(setdiff(cells_under_lattice(list(c(-101, 101)), c(26, 41), g), got), 0L)
+  expect_length(intersect(cells_under_lattice(list(c(130, 180)), c(-41, 41), g), got), 0L)
+  expect_false(lonlat_to_cell(0, 0, g) %in% got)
+  expect_false(anyDuplicated(got) > 0L)
+})
+
 # =============================================================================
 # Densified cell edges, neighbour links and child polygons
 # =============================================================================

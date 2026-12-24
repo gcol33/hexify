@@ -246,9 +246,13 @@ test_that("hexify reads a MULTIPOINT of one point as that point", {
   expect_equal(as.data.frame(hd)$cell_id, lonlat_to_cell(xy[, 1], xy[, 2], g))
 })
 
-test_that("grid_rect names a box whose corners are out of order", {
-  g <- hex_grid(resolution = 4, aperture = 3)
-  expect_error(grid_rect(c(10, 40, 0, 50), g), "xmin <= xmax")
-  expect_error(grid_rect(c(0, 50, 10, 40), g), "ymin <= ymax")
-  expect_error(grid_rect(c(0, 40, 10), g), "four finite numbers")
+test_that("grid_rect refuses a box that is not one, on both backends", {
+  for (g in list(hex_grid(resolution = 4, aperture = 3),
+                 suppressMessages(hex_grid(resolution = 2, type = "h3")))) {
+    expect_error(grid_rect(c(0, 50, 10, 40), g), "ymin <= ymax")
+    expect_error(grid_rect(c(0, 95, 10, 99), g), "latitudes in -90..90")
+    expect_error(grid_rect(c(0, 40, 10), g), "four finite numbers")
+    expect_error(grid_rect(c(0, 40, NA, 50), g), "four finite numbers")
+    expect_error(grid_rect(c("0", "40", "10", "50"), g), "four finite numbers")
+  }
 })

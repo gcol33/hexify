@@ -7,7 +7,8 @@
 grid_rect(bbox, grid)
 }
 \arguments{
-\item{bbox}{Bounding box as c(xmin, ymin, xmax, ymax), or an sf/sfc object}
+\item{bbox}{Bounding box as c(xmin, ymin, xmax, ymax) in degrees, or an
+sf, sfc or bbox object, whose bounding box is read in the grid's CRS}
 
 \item{grid}{A HexGridInfo object specifying the grid parameters}
 }
@@ -19,10 +20,19 @@ Creates hexagon polygons covering a rectangular geographic region.
 All cells that overlap the bounding box are included (not just cells whose
 center falls inside), ensuring full spatial coverage on both backends.
 }
+\details{
+A box with \code{xmin > xmax} runs east from \code{xmin} across the
+antimeridian to \code{xmax}, as in GeoJSON (RFC 7946, section 5.2):
+\code{c(170, -20, -170, 0)} is 20 degrees wide. Longitudes past 180 name the
+same box, \code{c(170, -20, 190, 0)}.
+}
 \examples{
 grid <- hex_grid(area_km2 = 5000)
 europe <- grid_rect(c(-10, 35, 30, 60), grid)
 plot(europe)
+
+# Across the antimeridian
+fiji <- grid_rect(c(175, -22, -177, -14), grid)
 }
 \seealso{
 \code{\link{grid_global}} for global grids

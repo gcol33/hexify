@@ -16,7 +16,8 @@ hexify_grid_rect(
 )
 }
 \arguments{
-\item{minlon, maxlon}{Longitude bounds}
+\item{minlon, maxlon}{Longitude bounds; \code{minlon > maxlon} names a box
+across the antimeridian}
 
 \item{minlat, maxlat}{Latitude bounds}
 

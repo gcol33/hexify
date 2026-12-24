@@ -103,7 +103,8 @@ hexify_cell_to_sf <- function(cell_id, resolution = NULL, aperture = NULL,
 #'
 #' Creates hexagon polygons covering a rectangular geographic region.
 #'
-#' @param minlon,maxlon Longitude bounds
+#' @param minlon,maxlon Longitude bounds; \code{minlon > maxlon} names a box
+#'   across the antimeridian
 #' @param minlat,maxlat Latitude bounds
 #' @param area Target cell area in km^2
 #' @param aperture Grid aperture: 3, 4, or 7
